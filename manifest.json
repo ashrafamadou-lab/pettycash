@@ -1,0 +1,19 @@
+{
+  "name": "Novarea — Petite Caisse Usine",
+  "short_name": "NTB Caisse",
+  "description": "Gestion de la petite caisse de l'usine Novarea Textiles Benin — entrées, sorties, solde, rapports Excel.",
+  "id": "/novarea-petite-caisse/",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#eef2ee",
+  "theme_color": "#1f6b2b",
+  "lang": "fr",
+  "categories": ["finance", "business", "productivity"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

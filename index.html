@@ -1,0 +1,2340 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Novarea — Petite Caisse Usine</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f6b2b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NTB Caisse">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script src="assets/brand-data.js"></script>
+<script src="assets/supabase-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js" defer></script>
+<style>
+:root{
+  --green:#2f8f3e; --green-dark:#1f6b2b; --green-light:#8bc53f; --green-bg:#eaf5ec;
+  --ink:#1c2a20; --ink-2:#3a4a3f; --muted:#6b7a70;
+  --danger:#c0392b; --danger-bg:#fde8e6; --warn:#b7791f; --warn-bg:#fff4e0;
+  --entry:#1f8f4e; --exit:#c0392b;
+  --glass:rgba(255,255,255,.62); --glass-strong:rgba(255,255,255,.82);
+  --border:rgba(255,255,255,.65); --border-2:rgba(31,107,43,.12);
+  --shadow:0 8px 30px rgba(31,74,42,.12); --shadow-sm:0 3px 12px rgba(31,74,42,.10);
+  --radius:18px; --radius-sm:12px;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color:var(--ink); min-height:100vh; position:relative; overflow-x:hidden;
+  background:linear-gradient(135deg,#eef4ee 0%,#e6f0ea 45%,#e3eee7 100%);
+  background-color:#eaf2ec;
+}
+/* Décor "liquid glass" : blobs diffus en arrière-plan */
+body::before,body::after{
+  content:""; position:fixed; z-index:-2; border-radius:50%; filter:blur(70px); opacity:.5;
+}
+body::before{width:520px;height:520px;top:-140px;right:-120px;background:radial-gradient(circle,#8bc53f,#2f8f3e 70%);}
+body::after{width:460px;height:460px;bottom:-160px;left:-140px;background:radial-gradient(circle,#2f8f3e,#1f6b2b 70%);opacity:.35;}
+.bg-grid{position:fixed;inset:0;z-index:-1;background:
+  radial-gradient(circle at 20% 10%,rgba(255,255,255,.35),transparent 40%),
+  radial-gradient(circle at 85% 80%,rgba(255,255,255,.25),transparent 45%);}
+
+/* ---------- Glass primitives ---------- */
+.glass{background:var(--glass);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);
+  border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);}
+.card{background:var(--glass);backdrop-filter:blur(16px) saturate(155%);-webkit-backdrop-filter:blur(16px) saturate(155%);
+  border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:18px;margin-bottom:18px;}
+.card.solid{background:var(--glass-strong);}
+
+/* ---------- Header ---------- */
+header.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:10px 20px;padding-top:calc(10px + env(safe-area-inset-top));
+  background:rgba(255,255,255,.55);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);
+  border-bottom:1px solid var(--border);box-shadow:0 4px 20px rgba(31,74,42,.08);}
+header .brand{display:flex;align-items:center;gap:12px;min-width:0;}
+header .brand img{height:38px;width:auto;}
+header .brand .sep{width:1px;height:30px;background:var(--border-2);}
+header .brand .titles{display:flex;flex-direction:column;min-width:0;}
+header .brand .titles strong{font-size:14px;color:var(--green-dark);letter-spacing:.3px;line-height:1.1;}
+header .brand .titles span{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+header .head-right{display:flex;align-items:center;gap:10px;}
+.user-chip{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.6);border:1px solid var(--border);
+  border-radius:30px;padding:5px 6px 5px 12px;font-size:12.5px;color:var(--ink-2);}
+.user-chip .role{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:2px 8px;border-radius:20px;background:var(--green-bg);color:var(--green-dark);}
+.user-chip .role.caissier{background:#eaf1fb;color:#1d4ed8;}
+.icon-btn{border:none;background:rgba(255,255,255,.6);border:1px solid var(--border);width:34px;height:34px;border-radius:50%;
+  cursor:pointer;font-size:15px;display:grid;place-items:center;color:var(--ink-2);}
+.icon-btn:hover{background:#fff;}
+#btn-install{display:none;}
+.lang-toggle{display:flex;gap:3px;background:rgba(31,107,43,.08);padding:3px;border-radius:20px;}
+.lang-toggle button{border:none;background:transparent;color:var(--ink-2);padding:5px 10px;border-radius:16px;cursor:pointer;font-size:12px;font-weight:700;transition:.15s;}
+.lang-toggle button.active{background:linear-gradient(135deg,var(--green),var(--green-dark));color:#fff;box-shadow:0 2px 8px rgba(31,107,43,.3);}
+#login-lang{position:absolute;top:16px;right:16px;}
+#cloud-badge{font-size:13px;}
+body.cloud-mode .demo-accounts{display:none;}
+body.cloud-mode #btn-demo-data{display:none;}
+body.cloud-mode #btn-add-user{display:none;}
+
+/* ---------- Nav ---------- */
+nav.tabs{position:sticky;top:calc(58px + env(safe-area-inset-top));z-index:40;display:flex;gap:6px;overflow-x:auto;
+  padding:10px 16px;background:rgba(255,255,255,.35);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--border);-ms-overflow-style:none;scrollbar-width:none;}
+nav.tabs::-webkit-scrollbar{display:none;}
+nav.tabs button{border:1px solid transparent;background:transparent;padding:9px 15px;border-radius:30px;font-size:13px;font-weight:600;
+  color:var(--ink-2);cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:7px;transition:.15s;}
+nav.tabs button .ic{font-size:15px;}
+nav.tabs button:hover{background:rgba(255,255,255,.6);}
+nav.tabs button.active{background:linear-gradient(135deg,var(--green),var(--green-dark));color:#fff;box-shadow:0 4px 14px rgba(31,107,43,.35);}
+.hide-role{display:none !important;}
+
+/* ---------- App shell : bande latérale + barre supérieure ---------- */
+#app{display:flex;min-height:100vh;align-items:stretch;}
+.sidebar{width:264px;flex-shrink:0;display:flex;flex-direction:column;gap:14px;padding:16px 12px;
+  background:rgba(255,255,255,.72);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);
+  border-right:1px solid var(--border);box-shadow:2px 0 20px rgba(31,74,42,.05);
+  position:sticky;top:0;height:100vh;overflow-y:auto;overflow-x:hidden;z-index:120;
+  transition:width .22s ease,padding .22s ease,transform .26s cubic-bezier(.4,0,.2,1);}
+.sb-user{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.65);border:1px solid var(--border);
+  border-radius:12px;padding:9px 11px;font-size:12.5px;color:var(--ink-2);white-space:nowrap;}
+.sb-user .role{font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:2px 8px;border-radius:20px;background:var(--green-bg);color:var(--green-dark);margin-left:auto;}
+.sb-user .role.caissier{background:#eaf1fb;color:#1d4ed8;}
+.sb-user #cloud-badge{font-size:14px;}
+.sb-nav{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;overflow-y:auto;overflow-x:hidden;}
+.sb-nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid transparent;background:transparent;
+  padding:11px 11px;border-radius:12px;font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer;white-space:nowrap;transition:.15s;}
+.sb-nav button .ic{font-size:17px;width:20px;text-align:center;flex-shrink:0;}
+.sb-nav button:hover{background:rgba(255,255,255,.8);}
+.sb-nav button.active{background:linear-gradient(135deg,var(--green),var(--green-dark));color:#fff;box-shadow:0 4px 14px rgba(31,107,43,.32);}
+.sb-foot{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--border-2);padding-top:12px;margin-top:4px;}
+.sb-foot .lang-toggle{align-self:flex-start;}
+.sb-logout{display:flex;align-items:center;gap:9px;border:1px solid var(--border-2);background:rgba(255,255,255,.6);
+  color:var(--danger);padding:10px 12px;border-radius:12px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;}
+.sb-logout:hover{background:var(--danger-bg);border-color:transparent;}
+.sb-backdrop{display:none;}
+.main-col{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;}
+
+/* Barre supérieure (toujours visible) : ☰ à gauche, marque à droite */
+.topbar{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:60;
+  padding:10px 18px;padding-top:calc(10px + env(safe-area-inset-top));
+  background:rgba(255,255,255,.72);backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);
+  border-bottom:1px solid var(--border);}
+.hamburger{border:1px solid var(--border);background:rgba(255,255,255,.7);width:40px;height:40px;border-radius:11px;font-size:19px;cursor:pointer;color:var(--green-dark);display:grid;place-items:center;flex-shrink:0;transition:.15s;}
+.hamburger:hover{background:#fff;}
+.topbar-brand{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0;}
+.topbar-logo{height:30px;width:auto;}
+.topbar-brand .titles{display:flex;flex-direction:column;min-width:0;text-align:right;}
+.topbar-brand .titles strong{font-size:13.5px;color:var(--green-dark);letter-spacing:.3px;line-height:1.15;white-space:nowrap;}
+.topbar-brand .titles span{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+main{max-width:1240px;width:100%;margin:0 auto;padding:22px;}
+
+/* Bande rétractable (ordinateur) */
+@media(min-width:901px){
+  body.sidebar-collapsed .sidebar{width:0;min-width:0;padding-left:0;padding-right:0;border-right:none;opacity:0;pointer-events:none;}
+}
+
+/* ---------- Mobile : la bande devient un tiroir ☰ ---------- */
+@media(max-width:900px){
+  #app{display:block;}
+  .sidebar{position:fixed;left:0;top:0;height:100dvh;width:84%;max-width:310px;transform:translateX(-100%);
+    box-shadow:0 0 46px rgba(0,0,0,.28);}
+  body.nav-open .sidebar{transform:none;}
+  .sb-backdrop{display:block;position:fixed;inset:0;background:rgba(20,40,28,.42);z-index:110;
+    opacity:0;pointer-events:none;transition:opacity .25s;}
+  body.nav-open .sb-backdrop{opacity:1;pointer-events:auto;}
+  main{padding:14px;}
+}
+@media(max-width:520px){
+  .topbar-brand .titles span{display:none;}
+  .topbar-brand .titles strong{font-size:12.5px;}
+  .topbar-logo{height:26px;}
+}
+.section{display:none;animation:fade .25s ease;}
+.section.active{display:block;}
+@keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+.page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:16px;}
+h1.page-title{font-size:22px;margin:0;color:var(--green-dark);letter-spacing:.2px;}
+p.page-sub{color:var(--muted);font-size:13px;margin:3px 0 0;}
+
+/* ---------- Grids / KPI ---------- */
+.grid{display:grid;gap:14px;}
+.grid-4{grid-template-columns:repeat(4,1fr);}
+.grid-3{grid-template-columns:repeat(3,1fr);}
+.grid-2{grid-template-columns:repeat(2,1fr);}
+@media(max-width:1000px){.grid-4{grid-template-columns:repeat(2,1fr);}.grid-3{grid-template-columns:repeat(2,1fr);}}
+@media(max-width:640px){.grid-4,.grid-3,.grid-2{grid-template-columns:1fr;}}
+.kpi{background:var(--glass);backdrop-filter:blur(16px) saturate(155%);-webkit-backdrop-filter:blur(16px) saturate(155%);
+  border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;position:relative;overflow:hidden;box-shadow:var(--shadow-sm);}
+.kpi::after{content:"";position:absolute;top:0;left:0;width:5px;height:100%;background:linear-gradient(var(--green),var(--green-dark));}
+.kpi.accent-blue::after{background:linear-gradient(#3b82f6,#1d4ed8);}
+.kpi.accent-red::after{background:linear-gradient(#ef5350,#c0392b);}
+.kpi.accent-amber::after{background:linear-gradient(#f4b740,#b7791f);}
+.kpi.accent-slate::after{background:linear-gradient(#94a3b8,#475569);}
+.kpi .lbl{font-size:11.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px;display:flex;align-items:center;gap:6px;}
+.kpi .num{font-size:23px;font-weight:800;color:var(--green-dark);margin-top:6px;line-height:1.15;letter-spacing:-.3px;}
+.kpi.accent-blue .num{color:#1d4ed8;} .kpi.accent-red .num{color:var(--danger);} .kpi.accent-amber .num{color:var(--warn);} .kpi.accent-slate .num{color:#475569;}
+.kpi .sub{font-size:11.5px;color:var(--muted);margin-top:3px;}
+.kpi .cur{font-size:13px;font-weight:600;opacity:.6;}
+
+.section-title{font-size:14px;font-weight:700;color:var(--green-dark);margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid var(--green-bg);display:flex;align-items:center;gap:8px;}
+.two-col{display:grid;grid-template-columns:1.35fr 1fr;gap:16px;}
+@media(max-width:960px){.two-col{grid-template-columns:1fr;}}
+.chart-wrap{position:relative;height:280px;}
+
+/* ---------- Tables ---------- */
+.table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:var(--radius-sm);}
+table{width:100%;border-collapse:collapse;font-size:12.5px;background:rgba(255,255,255,.55);}
+thead th{position:sticky;top:0;text-align:left;background:var(--green-dark);color:#fff;padding:10px 10px;font-size:11px;
+  text-transform:uppercase;letter-spacing:.3px;font-weight:700;white-space:nowrap;cursor:pointer;user-select:none;}
+thead th.no-sort{cursor:default;}
+thead th .arrow{opacity:.5;font-size:9px;margin-left:3px;}
+tbody td{padding:9px 10px;border-bottom:1px solid rgba(31,107,43,.08);vertical-align:top;}
+tbody tr:hover td{background:rgba(139,197,63,.10);}
+tbody tr.missing-just td{background:rgba(240,140,20,.16);}
+tbody tr.missing-just:hover td{background:rgba(240,140,20,.24);}
+tbody tr.dup-inv td{background:rgba(192,57,43,.13);}
+tbody tr.dup-inv:hover td{background:rgba(192,57,43,.2);}
+tbody tr.opening td{background:rgba(59,130,246,.08);font-weight:600;}
+td.amount{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600;}
+td.amount.entry{color:var(--entry);} td.amount.exit{color:var(--exit);}
+td.solde{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink);white-space:nowrap;}
+.type-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle;}
+.type-dot.entry{background:var(--entry);} .type-dot.exit{background:var(--exit);}
+
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:20px;font-size:10.5px;font-weight:700;white-space:nowrap;}
+.badge.entry{background:var(--green-bg);color:var(--green-dark);}
+.badge.exit{background:var(--danger-bg);color:var(--danger);}
+.badge.conforme{background:var(--green-bg);color:var(--green-dark);}
+.badge.no-fact{background:var(--warn-bg);color:var(--warn);}
+.badge.no-piece{background:var(--danger-bg);color:var(--danger);}
+.badge.cloture{background:#eef0f3;color:#475569;}
+.badge.ouvert{background:var(--green-bg);color:var(--green-dark);}
+.badge.cat{background:rgba(31,107,43,.08);color:var(--ink-2);}
+.flag-missing{display:inline-flex;align-items:center;gap:4px;background:var(--warn-bg);color:var(--warn);font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;}
+
+/* ---------- Buttons / forms ---------- */
+button.btn{background:linear-gradient(135deg,var(--green),var(--green-dark));color:#fff;border:none;padding:10px 18px;border-radius:11px;
+  font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:7px;box-shadow:0 4px 14px rgba(31,107,43,.28);transition:.15s;}
+button.btn:hover{filter:brightness(1.06);transform:translateY(-1px);}
+button.btn:active{transform:none;}
+button.btn.secondary{background:rgba(255,255,255,.7);color:var(--green-dark);border:1px solid var(--border);box-shadow:none;}
+button.btn.secondary:hover{background:#fff;}
+button.btn.ghost{background:transparent;color:var(--ink-2);border:1px solid var(--border-2);box-shadow:none;}
+button.btn.danger{background:var(--danger-bg);color:var(--danger);box-shadow:none;}
+button.btn.danger:hover{background:#f8d7d2;}
+button.btn.sm{padding:6px 11px;font-size:12px;border-radius:9px;}
+button.btn:disabled{opacity:.5;cursor:not-allowed;transform:none;filter:none;}
+.link-btn{background:none;border:none;color:var(--green-dark);font-weight:600;cursor:pointer;font-size:12.5px;padding:4px 6px;border-radius:6px;}
+.link-btn:hover{background:rgba(31,107,43,.08);}
+.link-btn.del{color:var(--danger);}
+
+form .form-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;}
+form .form-grid.cols-3{grid-template-columns:repeat(3,1fr);}
+@media(max-width:760px){form .form-grid,form .form-grid.cols-3{grid-template-columns:1fr;}}
+.field{display:flex;flex-direction:column;gap:5px;}
+.field.full{grid-column:1/-1;}
+.field label{font-size:12px;font-weight:600;color:var(--ink-2);display:flex;align-items:center;gap:5px;}
+.field label .req{color:var(--danger);}
+.field input,.field select,.field textarea{padding:10px 12px;border:1px solid rgba(31,107,43,.18);border-radius:10px;font-size:13.5px;
+  font-family:inherit;background:rgba(255,255,255,.8);color:var(--ink);transition:.15s;}
+.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px rgba(47,143,62,.15);background:#fff;}
+.field textarea{resize:vertical;min-height:64px;}
+.field .hint{font-size:11px;color:var(--muted);}
+.field.err input,.field.err select{border-color:var(--danger);box-shadow:0 0 0 3px rgba(192,57,43,.12);}
+.seg{display:flex;gap:8px;}
+.seg label{flex:1;position:relative;cursor:pointer;}
+.seg input{position:absolute;opacity:0;}
+.seg span{display:flex;align-items:center;justify-content:center;gap:7px;padding:11px;border-radius:11px;border:1.5px solid rgba(31,107,43,.18);
+  background:rgba(255,255,255,.7);font-weight:700;font-size:13px;color:var(--ink-2);transition:.15s;}
+.seg input:checked+span.entry{border-color:var(--entry);background:var(--green-bg);color:var(--entry);}
+.seg input:checked+span.exit{border-color:var(--exit);background:var(--danger-bg);color:var(--exit);}
+.solde-preview{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:12px 16px;border-radius:12px;background:linear-gradient(135deg,rgba(139,197,63,.14),rgba(47,143,62,.10));border:1px solid var(--border-2);}
+.solde-preview .lbl{font-size:12px;color:var(--ink-2);font-weight:600;}
+.solde-preview .val{font-size:20px;font-weight:800;color:var(--green-dark);}
+.solde-preview .val.neg{color:var(--danger);}
+
+/* ---------- Toolbar / filters ---------- */
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px;}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+.filters select,.filters input{padding:8px 11px;border:1px solid rgba(31,107,43,.18);border-radius:10px;font-size:12.5px;
+  background:rgba(255,255,255,.8);font-family:inherit;color:var(--ink);}
+.filters .search{min-width:180px;}
+.chip-toggle{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:20px;border:1px solid var(--border-2);
+  background:rgba(255,255,255,.7);font-size:12px;font-weight:600;color:var(--ink-2);cursor:pointer;}
+.chip-toggle input{accent-color:var(--warn);}
+.chip-toggle.on{background:var(--warn-bg);border-color:var(--warn);color:var(--warn);}
+.pagination{display:flex;gap:6px;align-items:center;justify-content:center;margin-top:14px;flex-wrap:wrap;}
+.pagination button{border:1px solid var(--border-2);background:rgba(255,255,255,.7);border-radius:8px;padding:6px 11px;font-size:12.5px;cursor:pointer;color:var(--ink-2);}
+.pagination button.active{background:var(--green-dark);color:#fff;border-color:var(--green-dark);}
+.pagination button:disabled{opacity:.4;cursor:not-allowed;}
+.empty{text-align:center;padding:40px 20px;color:var(--muted);font-size:13px;}
+.empty .big{font-size:34px;opacity:.5;margin-bottom:8px;}
+
+/* ---------- Modal ---------- */
+.modal-overlay{position:fixed;inset:0;z-index:100;background:rgba(20,40,28,.35);backdrop-filter:blur(4px);
+  display:none;align-items:center;justify-content:center;padding:16px;}
+.modal-overlay.open{display:flex;}
+.modal{width:100%;max-width:640px;max-height:92vh;overflow:auto;background:rgba(255,255,255,.9);
+  backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  border:1px solid var(--border);border-radius:22px;box-shadow:0 24px 70px rgba(20,40,28,.35);animation:pop .2s ease;}
+.modal.lg{max-width:920px;}
+@keyframes pop{from{opacity:0;transform:scale(.96) translateY(10px);}to{opacity:1;transform:none;}}
+.modal-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:18px 22px;border-bottom:1px solid var(--border-2);position:sticky;top:0;background:rgba(255,255,255,.75);backdrop-filter:blur(10px);border-radius:22px 22px 0 0;}
+.modal-head h3{margin:0;font-size:16px;color:var(--green-dark);}
+.modal-body{padding:20px 22px;}
+.modal-foot{padding:16px 22px;border-top:1px solid var(--border-2);display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;position:sticky;bottom:0;background:rgba(255,255,255,.75);backdrop-filter:blur(10px);}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:13px;}
+.kv dt{color:var(--muted);font-weight:600;}
+.kv dd{margin:0;color:var(--ink);font-weight:600;}
+
+/* ---------- Login ---------- */
+#login-screen{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:20px;
+  background:linear-gradient(135deg,#e6f0ea,#d6e8dc);}
+#login-screen .login-card{width:100%;max-width:400px;text-align:center;padding:34px 28px;}
+#login-screen img.logo{width:210px;max-width:80%;margin-bottom:6px;}
+#login-screen h2{font-size:17px;color:var(--green-dark);margin:6px 0 2px;}
+#login-screen p.sub{font-size:12.5px;color:var(--muted);margin:0 0 22px;}
+#login-screen .field{text-align:left;margin-bottom:14px;}
+#login-error{color:var(--danger);font-size:12.5px;margin-bottom:12px;min-height:16px;font-weight:600;}
+.demo-accounts{margin-top:18px;font-size:11.5px;color:var(--muted);background:rgba(255,255,255,.5);border-radius:12px;padding:12px;line-height:1.7;}
+.demo-accounts b{color:var(--ink-2);}
+.demo-accounts code{background:rgba(31,107,43,.1);padding:1px 6px;border-radius:5px;color:var(--green-dark);font-weight:700;}
+
+/* ---------- Splash (chargement) ---------- */
+#boot-splash{position:fixed;inset:0;z-index:260;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:linear-gradient(135deg,#e6f0ea,#d6e8dc);}
+#boot-splash img{width:210px;max-width:66%;}
+#boot-splash .spin{width:30px;height:30px;border:3px solid rgba(31,107,43,.2);border-top-color:var(--green-dark);border-radius:50%;animation:spin .8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+/* ---------- Toast ---------- */
+#toast-wrap{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:300;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;}
+.toast{background:rgba(28,42,32,.94);color:#fff;padding:11px 18px;border-radius:12px;font-size:13px;font-weight:600;
+  box-shadow:0 10px 30px rgba(0,0,0,.3);animation:toastIn .25s ease;max-width:90vw;display:flex;align-items:center;gap:9px;}
+.toast.ok{background:linear-gradient(135deg,var(--green),var(--green-dark));}
+.toast.err{background:linear-gradient(135deg,#e05a4a,var(--danger));}
+.toast.warn{background:linear-gradient(135deg,#e0a63a,var(--warn));}
+@keyframes toastIn{from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:none;}}
+
+.list-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 4px;border-bottom:1px solid rgba(31,107,43,.08);font-size:13px;}
+.list-row:last-child{border-bottom:none;}
+.cat-tag-row{display:flex;flex-wrap:wrap;gap:8px;}
+.recent-item{display:flex;align-items:center;gap:12px;padding:10px 6px;border-bottom:1px solid rgba(31,107,43,.08);}
+.recent-item:last-child{border-bottom:none;}
+.recent-item .ri-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:15px;flex-shrink:0;}
+.recent-item .ri-ic.entry{background:var(--green-bg);color:var(--entry);} .recent-item .ri-ic.exit{background:var(--danger-bg);color:var(--exit);}
+.recent-item .ri-main{flex:1;min-width:0;}
+.recent-item .ri-main .t{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.recent-item .ri-main .s{font-size:11.5px;color:var(--muted);}
+.recent-item .ri-amt{font-weight:700;font-size:13.5px;white-space:nowrap;}
+.recent-item .ri-amt.entry{color:var(--entry);} .recent-item .ri-amt.exit{color:var(--exit);}
+.alert-box{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:12px;font-size:12.5px;margin-bottom:14px;}
+.alert-box.warn{background:var(--warn-bg);color:#8a5a10;border:1px solid rgba(183,121,31,.3);}
+.alert-box.info{background:#eaf1fb;color:#1d4ed8;border:1px solid rgba(29,78,216,.2);}
+.alert-box.ok{background:var(--green-bg);color:var(--green-dark);border:1px solid rgba(47,143,62,.28);}
+.alert-box.danger{background:var(--danger-bg);color:var(--danger);border:1px solid rgba(192,57,43,.25);}
+.cap{font-size:11px;color:var(--muted);}
+.divider{height:1px;background:var(--border-2);margin:16px 0;}
+.foot-note{text-align:center;font-size:11px;color:var(--muted);padding:20px;}
+.preview-table td,.preview-table th{font-size:11.5px;}
+.preview-table tr.bad td{background:var(--danger-bg);}
+.preview-table tr.dup td{background:var(--warn-bg);}
+input[type=file]{font-size:12px;}
+.bil-table{width:100%;border-collapse:collapse;font-size:12.5px;background:transparent;}
+.bil-table th{background:var(--green-bg);color:var(--green-dark);padding:6px 9px;font-size:10px;text-transform:uppercase;letter-spacing:.3px;text-align:right;}
+.bil-table th:first-child{text-align:left;}
+.bil-table td{padding:4px 9px;border-bottom:1px solid rgba(31,107,43,.08);text-align:right;font-variant-numeric:tabular-nums;}
+.bil-table td:first-child{text-align:left;font-weight:600;}
+.bil-table input{width:78px;padding:6px 8px;border:1px solid rgba(31,107,43,.18);border-radius:8px;text-align:right;font-size:13px;font-family:inherit;background:#fff;}
+.bil-table input:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px rgba(47,143,62,.15);}
+.bil-table tfoot td{font-weight:800;color:var(--green-dark);border-top:2px solid var(--green-bg);border-bottom:none;padding-top:8px;}
+.pill-count{background:var(--warn);color:#fff;font-size:10px;font-weight:800;border-radius:20px;padding:1px 7px;margin-left:4px;}
+
+@media(max-width:640px){
+  main{padding:14px;}
+  header .brand .titles span{display:none;}
+  .kpi .num{font-size:20px;}
+  h1.page-title{font-size:19px;}
+  button.btn{padding:11px 16px;}
+}
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+
+<!-- ============ SPLASH (évite le clignotement de la connexion au rafraîchissement) ============ -->
+<div id="boot-splash">
+  <img id="splash-logo" alt="Novarea Textiles Benin">
+  <div class="spin"></div>
+</div>
+
+<!-- ============ LOGIN ============ -->
+<div id="login-screen" style="display:none;">
+  <div class="login-card glass" style="position:relative;">
+    <div class="lang-toggle" id="login-lang">
+      <button class="lang-btn" data-lang="fr" onclick="setLang('fr')">FR</button>
+      <button class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
+    </div>
+    <img class="logo" id="login-logo" alt="Novarea Textiles Benin">
+    <h2 data-i18n="login_title">Petite Caisse — Usine</h2>
+    <p class="sub" data-i18n="login_sub">Novarea Textiles Benin · Gestion du brouillard de caisse</p>
+    <form id="login-form" autocomplete="off">
+      <div class="field">
+        <label data-i18n="login_user">Identifiant</label>
+        <input type="text" id="login-user" placeholder="admin" autocomplete="username">
+      </div>
+      <div class="field">
+        <label data-i18n="login_pass">Mot de passe</label>
+        <input type="password" id="login-pass" placeholder="••••••••" autocomplete="current-password">
+      </div>
+      <div id="login-error"></div>
+      <button type="submit" class="btn" style="width:100%;justify-content:center;" data-i18n="login_btn">Se connecter</button>
+    </form>
+    <div class="demo-accounts">
+      <b data-i18n="login_demo">Comptes de démonstration</b><br>
+      <span data-i18n="login_admin">Administrateur</span> — <code>admin</code> / <code>admin123</code><br>
+      <span data-i18n="login_caissier">Caissier</span> — <code>caissier</code> / <code>caisse123</code>
+    </div>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" style="display:none;">
+  <div class="sb-backdrop" id="sb-backdrop" onclick="closeSidebar()"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-user">
+      <span id="cloud-badge" title="Cloud" style="display:none;">☁</span>
+      <span id="user-name">—</span>
+      <span class="role" id="user-role">—</span>
+    </div>
+    <nav class="sb-nav" id="tabs"></nav>
+    <div class="sb-foot">
+      <button id="btn-install" class="btn secondary sm" onclick="installApp()" data-i18n="btn_install">⤓ Installer</button>
+      <div class="lang-toggle">
+        <button class="lang-btn" data-lang="fr" onclick="setLang('fr')">FR</button>
+        <button class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
+      </div>
+      <button class="sb-logout" onclick="logout()"><span>⏻</span> <span data-i18n="logout">Se déconnecter</span></button>
+    </div>
+  </aside>
+
+  <div class="main-col">
+    <header class="topbar">
+      <button class="hamburger" onclick="toggleSidebar()" aria-label="Menu" title="Menu">☰</button>
+      <img class="topbar-logo" id="header-logo" alt="Novarea Textiles Benin">
+      <div class="topbar-brand">
+        <div class="titles">
+          <strong data-i18n="app_title">PETITE CAISSE — USINE</strong>
+          <span data-i18n="app_sub">Novarea Textiles Benin</span>
+        </div>
+      </div>
+    </header>
+
+  <main>
+    <!-- ===== DASHBOARD ===== -->
+    <section class="section" id="sec-dashboard">
+      <div class="page-head">
+        <div><h1 class="page-title" data-i18n="dash_title">Tableau de bord</h1><p class="page-sub" data-i18n="dash_sub">Vue d'ensemble des mouvements de caisse.</p></div>
+      </div>
+      <div class="card solid">
+        <div class="filters">
+          <select id="dash-mois"><option value="" data-i18n="all_periods">Toutes périodes</option></select>
+          <select id="dash-cat"><option value="" data-i18n="all_cats">Toutes catégories</option></select>
+          <select id="dash-benef"><option value="" data-i18n="all_benef">Tous bénéficiaires</option></select>
+          <select id="dash-type"><option value="" data-i18n="in_out">Entrées + Sorties</option><option value="entree" data-i18n="entries">Entrées</option><option value="sortie" data-i18n="exits">Sorties</option></select>
+          <button class="btn ghost sm" onclick="resetDashFilters()" data-i18n="reset">↺ Réinitialiser</button>
+        </div>
+      </div>
+      <div id="dash-alert"></div>
+      <div class="grid grid-4" style="margin-bottom:16px;">
+        <div class="kpi"><div class="lbl" data-i18n="k_solde">💰 Solde actuel</div><div class="num" id="k-solde">—</div><div class="sub" id="k-solde-sub">—</div></div>
+        <div class="kpi accent-blue"><div class="lbl" data-i18n="k_ouverture">🔓 Solde d'ouverture</div><div class="num" id="k-ouverture">—</div><div class="sub" data-i18n="k_ouverture_sub">Début de période</div></div>
+        <div class="kpi accent-slate"><div class="lbl" data-i18n="k_count">📊 Nombre d'opérations</div><div class="num" id="k-count">—</div><div class="sub" id="k-count-sub">—</div></div>
+        <div class="kpi accent-amber"><div class="lbl" data-i18n="k_missing">⚠️ Justificatifs manquants</div><div class="num" id="k-missing">—</div><div class="sub" id="k-missing-sub">—</div></div>
+      </div>
+      <div class="grid grid-4" style="margin-bottom:16px;">
+        <div class="kpi"><div class="lbl" data-i18n="k_in">⬆️ Total entrées</div><div class="num" id="k-in">—</div></div>
+        <div class="kpi accent-red"><div class="lbl" data-i18n="k_out">⬇️ Total sorties</div><div class="num" id="k-out">—</div></div>
+        <div class="kpi accent-red"><div class="lbl" data-i18n="k_today">📅 Dépenses du jour</div><div class="num" id="k-today">—</div><div class="sub" id="k-today-sub">—</div></div>
+        <div class="kpi accent-red"><div class="lbl" data-i18n="k_month">🗓️ Dépenses du mois</div><div class="num" id="k-month">—</div><div class="sub" id="k-month-sub">—</div></div>
+      </div>
+      <div class="two-col">
+        <div class="card"><div class="section-title" data-i18n="chart_trend">📈 Évolution des entrées &amp; sorties</div><div class="chart-wrap"><canvas id="chart-trend"></canvas></div></div>
+        <div class="card"><div class="section-title" data-i18n="chart_cat">🍩 Répartition des sorties par catégorie</div><div class="chart-wrap"><canvas id="chart-cat"></canvas></div></div>
+      </div>
+      <div class="two-col">
+        <div class="card"><div class="section-title" data-i18n="recent">🕑 Dernières opérations</div><div id="dash-recent"></div></div>
+        <div class="card"><div class="section-title" data-i18n="topcat">🏷️ Principales catégories de dépenses</div><div id="dash-topcat"></div></div>
+      </div>
+      <div class="card"><div class="section-title" data-i18n="fuel_title">⛽ Analyse carburant par véhicule</div><div id="dash-fuel"></div></div>
+    </section>
+
+    <!-- ===== NOUVELLE OPERATION ===== -->
+    <section class="section" id="sec-new">
+      <div class="page-head"><div><h1 class="page-title" data-i18n="new_title">Nouvelle opération</h1><p class="page-sub" data-i18n="new_sub">Enregistrer une entrée ou une sortie de caisse.</p></div></div>
+      <div class="card solid">
+        <form id="op-form" autocomplete="off">
+          <input type="hidden" id="op-id">
+          <div class="form-grid">
+            <div class="field full">
+              <label><span data-i18n="f_type">Type d'opération</span> <span class="req">*</span></label>
+              <div class="seg">
+                <label><input type="radio" name="op-type" value="entree"><span class="entry" data-i18n="f_type_in">⬆️ Entrée (fonds reçus)</span></label>
+                <label><input type="radio" name="op-type" value="sortie" checked><span class="exit" data-i18n="f_type_out">⬇️ Sortie (dépense)</span></label>
+              </div>
+            </div>
+            <div class="field"><label><span data-i18n="f_montant">Montant (FCFA)</span> <span class="req">*</span></label><input type="text" inputmode="numeric" autocomplete="off" id="op-montant" placeholder="0" oninput="onMontantInput()"></div>
+            <div class="field"><label><span data-i18n="f_cat">Catégorie</span> <span class="req">*</span></label><select id="op-cat"></select></div>
+            <div class="field" id="km-field" style="display:none;"><label>⛽ <span data-i18n="f_km">Kilométrage actuel du véhicule</span></label><input type="text" inputmode="numeric" autocomplete="off" id="op-km" placeholder="ex : 45 300" oninput="onKmInput()"><div class="hint" data-i18n="f_km_hint">Relevé du compteur (km) — pour l'analyse de consommation.</div></div>
+            <div class="field"><label><span data-i18n="f_datedec">Date de décaissement / réception</span> <span class="req">*</span></label><input type="date" id="op-date-dec" oninput="onDateDecChange()"></div>
+            <div class="field"><label data-i18n="f_datefact">Date d'émission facture</label><input type="date" id="op-date-fact"><div class="hint" data-i18n="f_datefact_hint">Laisser vide si non applicable (N/A)</div></div>
+            <div class="field"><label data-i18n="f_numfact">N° de facture ou de reçu</label><input type="text" id="op-numfact" data-i18n-ph="f_numfact_ph" placeholder="ex : 12120 ou S26/HS0167" oninput="onNumFactChange()"><div class="hint" data-i18n="f_numfact_hint">Chiffres et lettres acceptés</div></div>
+            <div class="field"><label><span data-i18n="f_benef">Bénéficiaire / Provenance</span> <span class="req">*</span></label><input type="text" id="op-benef" list="benef-list" data-i18n-ph="f_benef_ph" placeholder="ex : Driver Bus - Constant"><datalist id="benef-list"></datalist></div>
+            <div class="field full"><label><span data-i18n="f_desc">Description</span> <span class="req">*</span></label><input type="text" id="op-desc" data-i18n-ph="f_desc_ph" placeholder="ex : Achat carburant véhicule usine"></div>
+            <div class="field full" id="motif-field" style="display:none;">
+              <label><span data-i18n="f_motif">⚠️ Motif de l'absence de facture</span> <span class="req">*</span></label>
+              <select id="op-motif">
+                <option value="" data-i18n="motif_choose">— Choisir un motif —</option>
+                <option data-i18n="motif_informel">Achat auprès d'un vendeur informel</option>
+                <option data-i18n="motif_transport">Frais de transport</option>
+                <option data-i18n="motif_peage">Péage</option>
+                <option data-i18n="motif_urgence">Urgence opérationnelle</option>
+                <option data-i18n="motif_attente">Reçu en attente</option>
+                <option data-i18n="motif_autre">Autre motif</option>
+              </select>
+              <div class="hint" data-i18n="f_motif_hint">Obligatoire pour toute sortie sans numéro de facture / reçu.</div>
+            </div>
+            <div class="field" id="piece-field"><label><span data-i18n="f_piece">Pièce justificative (photo / document)</span> <span class="req" id="piece-req" style="display:none;">*</span></label><input type="file" id="op-piece" accept="image/*,application/pdf" capture="environment" onchange="onPieceChange()"><div class="hint" id="piece-hint" data-i18n="f_piece_hint">Facultatif — image compressée automatiquement.</div></div>
+            <div class="field"><label data-i18n="f_comment">Commentaire</label><input type="text" id="op-comment" data-i18n-ph="f_optional" placeholder="Facultatif"></div>
+            <div class="solde-preview">
+              <div><div class="lbl" data-i18n="solde_after">Solde après opération (estimé)</div><div class="cap" id="op-status-preview"></div></div>
+              <div class="val" id="op-solde-preview">—</div>
+            </div>
+          </div>
+          <div id="op-form-alert"></div>
+          <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;">
+            <button type="submit" class="btn" id="op-submit-btn" data-i18n="op_save">💾 Enregistrer l'opération</button>
+            <button type="button" class="btn ghost" onclick="resetOpForm()" data-i18n="op_clear">Effacer</button>
+            <button type="button" class="btn secondary" id="op-cancel-edit" style="display:none;" onclick="cancelEdit()" data-i18n="op_cancel_edit">Annuler la modification</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ===== REGISTRE ===== -->
+    <section class="section" id="sec-registre">
+      <div class="page-head">
+        <div><h1 class="page-title" data-i18n="reg_title">Registre des opérations</h1><p class="page-sub" data-i18n="reg_sub">Toutes les entrées et sorties de la caisse.</p></div>
+        <button class="btn secondary" onclick="exportFiltered('registre')" data-i18n="export_filtered">⤓ Exporter (filtré)</button>
+      </div>
+      <div class="card solid">
+        <div class="filters">
+          <input class="search" id="reg-search" data-i18n-ph="reg_search" placeholder="🔎 Rechercher (bénéficiaire, description, n°…)" oninput="renderRegistre()">
+          <select id="reg-mois" onchange="renderRegistre()"><option value="" data-i18n="all_months">Tous les mois</option></select>
+          <select id="reg-cat" onchange="renderRegistre()"><option value="" data-i18n="all_cats">Toutes catégories</option></select>
+          <select id="reg-benef" onchange="renderRegistre()"><option value="" data-i18n="all_benef">Tous bénéficiaires</option></select>
+          <select id="reg-type" onchange="renderRegistre()"><option value="" data-i18n="in_out">Entrées + Sorties</option><option value="entree" data-i18n="entries">Entrées</option><option value="sortie" data-i18n="exits">Sorties</option></select>
+          <label class="chip-toggle" id="reg-missing-chip"><input type="checkbox" id="reg-missing" onchange="renderRegistre()"> <span data-i18n="chip_nofact">⚠️ Sans facture</span></label>
+          <label class="chip-toggle" id="reg-dup-chip"><input type="checkbox" id="reg-dup" onchange="renderRegistre()"> <span data-i18n="chip_dup">🧾 Doublons</span></label>
+        </div>
+      </div>
+      <div class="card">
+        <div class="table-scroll">
+          <table id="reg-table">
+            <thead><tr>
+              <th data-sort="num"><span data-i18n="th_num">N°</span> <span class="arrow">↕</span></th>
+              <th data-sort="mois" data-i18n="th_mois">Mois</th>
+              <th data-sort="dateFacture" data-i18n="th_datefact">Date facture</th>
+              <th data-sort="dateDecaissement" data-i18n="th_datedec">Date décaiss./récept.</th>
+              <th data-sort="numFacture" data-i18n="th_numfact">N° facture</th>
+              <th data-sort="beneficiaire" data-i18n="th_benef">Bénéficiaire</th>
+              <th class="no-sort" data-i18n="th_desc">Description</th>
+              <th data-sort="categorieNom" data-i18n="th_cat">Catégorie</th>
+              <th data-sort="entree" data-i18n="th_entree">Entrée</th>
+              <th data-sort="sortie" data-i18n="th_sortie">Sortie</th>
+              <th class="no-sort" data-i18n="th_solde">Solde</th>
+              <th class="no-sort" data-i18n="th_justif">Justif.</th>
+              <th class="no-sort" data-i18n="th_actions">Actions</th>
+            </tr></thead>
+            <tbody id="reg-body"></tbody>
+          </table>
+        </div>
+        <div class="pagination" id="reg-pagination"></div>
+      </div>
+    </section>
+
+    <!-- ===== RAPPORTS ===== -->
+    <section class="section" id="sec-rapports">
+      <div class="page-head"><div><h1 class="page-title" data-i18n="rap_title">Rapports &amp; Exportation</h1><p class="page-sub" data-i18n="rap_sub">Générer des rapports Excel professionnels.</p></div></div>
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="section-title" data-i18n="export_excel">⤓ Exporter en Excel</div>
+          <div class="field" style="margin-bottom:12px;"><label data-i18n="report_period">Période du rapport</label>
+            <select id="rap-mois"><option value="" data-i18n="all_ops">Toutes les opérations</option></select></div>
+          <p class="cap" style="margin:0 0 14px;" data-i18n="export_note">Le fichier reprend la structure du brouillard actuel (11 colonnes) + une colonne « Statut du justificatif ». Logo, période, responsable, soldes et totaux inclus. Les dépenses sans facture sont surlignées.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn" onclick="exportReport('period')" data-i18n="report_monthly">📄 Rapport mensuel complet</button>
+            <button class="btn secondary" onclick="exportReport('all')" data-i18n="report_all">📚 Toutes les opérations</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title" data-i18n="import_title">⇪ Importer l'ancien fichier Excel</div>
+          <p class="cap" style="margin:0 0 12px;" data-i18n="import_note">Importez les opérations depuis un fichier au format du brouillard Novarea (colonnes N°, Mois, Dates, N° facture, Bénéficiaire, Description, Catégorie, Entrée, Sortie…). Un aperçu est affiché avant validation.</p>
+          <input type="file" id="import-file" accept=".xlsx,.xls" onchange="handleImportFile(event)">
+          <div class="cap" style="margin-top:8px;" data-i18n="import_only">Seul le format Excel (.xlsx) de Novarea est pris en charge.</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-title" data-i18n="rap_preview">📋 Aperçu du rapport sélectionné</div>
+        <div id="rap-summary"></div>
+      </div>
+
+      <!-- ===== BILLETAGE ===== -->
+      <div class="card">
+        <div class="section-title" data-i18n="bil_title">🧮 Billetage — Comptage de caisse</div>
+        <div class="form-grid cols-3" style="margin-bottom:6px;">
+          <div class="field"><label data-i18n="bil_mois">Mois</label><input type="month" id="bil-mois"></div>
+          <div class="field"><label data-i18n="bil_date">Date de billetage</label><input type="date" id="bil-date"></div>
+          <div class="field"><label data-i18n="bil_solde_theo">Solde théorique de la caisse</label><input type="text" id="bil-solde" readonly style="font-weight:700;color:var(--green-dark);background:rgba(31,107,43,.05);"></div>
+        </div>
+        <div class="two-col">
+          <div class="table-scroll"><div class="cap" style="font-weight:700;color:var(--green-dark);margin-bottom:6px;">💵 <span data-i18n="bil_billets">Billets</span></div><table class="bil-table" id="bil-billets"></table></div>
+          <div class="table-scroll"><div class="cap" style="font-weight:700;color:var(--green-dark);margin-bottom:6px;">🪙 <span data-i18n="bil_pieces">Pièces</span></div><table class="bil-table" id="bil-pieces"></table></div>
+        </div>
+        <div class="form-grid cols-3" style="margin-top:12px;">
+          <div class="field"><label data-i18n="bil_devises">Devises (converti en FCFA)</label><input type="text" inputmode="numeric" id="bil-devises" placeholder="0" oninput="onBilExtraInput(this);computeBilletage()"></div>
+          <div class="field"><label data-i18n="bil_autres">Autres (FCFA)</label><input type="text" inputmode="numeric" id="bil-autres" placeholder="0" oninput="onBilExtraInput(this);computeBilletage()"></div>
+          <div class="field"><label data-i18n="bil_total_especes">Total espèces</label><input type="text" id="bil-especes" readonly style="font-weight:700;background:rgba(31,107,43,.05);"></div>
+        </div>
+        <div class="solde-preview" style="margin-top:8px;">
+          <div><div class="lbl" data-i18n="bil_total_encaisse">TOTAL ENCAISSÉ (compté)</div><div class="cap" id="bil-ecart-label"></div></div>
+          <div class="val" id="bil-encaisse">—</div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;">
+          <button class="btn" onclick="exportBilletage()" data-i18n="bil_export">⤓ Exporter le billetage (Excel)</button>
+          <button class="btn secondary" onclick="printBilletage()" data-i18n="bil_print">🖨 Imprimer</button>
+          <button class="btn ghost" onclick="resetBilletage()" data-i18n="bil_reset">↺ Réinitialiser</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== PERIODES ===== -->
+    <section class="section" id="sec-periodes">
+      <div class="page-head"><div><h1 class="page-title" data-i18n="per_title">Gestion des périodes</h1><p class="page-sub" data-i18n="per_sub">Soldes d'ouverture, clôtures et report mensuel.</p></div></div>
+      <div class="card" id="period-admin-only">
+        <div class="section-title" data-i18n="per_initial">⚙️ Solde initial de la caisse</div>
+        <div class="form-grid">
+          <div class="field"><label data-i18n="per_solde_init">Solde initial (avant toute opération)</label><input type="number" id="set-solde-init" step="1"></div>
+          <div class="field"><label data-i18n="per_resp">Responsable / Caissier</label><input type="text" id="set-responsable"></div>
+        </div>
+        <button class="btn sm" style="margin-top:12px;" onclick="saveInitialSettings()" data-i18n="per_save">💾 Enregistrer</button>
+        <p class="cap" style="margin-top:8px;" data-i18n="per_init_note">Le solde d'ouverture de chaque mois est calculé automatiquement (report du solde de clôture du mois précédent).</p>
+      </div>
+      <div class="card">
+        <div class="section-title" data-i18n="per_monthly">🗓️ Périodes mensuelles</div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th data-i18n="th_mois">Mois</th><th data-i18n="per_th_open">Solde d'ouverture</th><th data-i18n="entries">Entrées</th><th data-i18n="exits">Sorties</th><th data-i18n="per_th_close">Solde de clôture</th><th data-i18n="per_th_ops">Opérations</th><th data-i18n="per_th_status">Statut</th><th class="no-sort" data-i18n="per_th_action">Action</th></tr></thead>
+            <tbody id="period-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== PARAMETRES ===== -->
+    <section class="section" id="sec-settings">
+      <div class="page-head"><div><h1 class="page-title" data-i18n="set_title">Paramètres</h1><p class="page-sub" data-i18n="set_sub">Catégories, utilisateurs et données.</p></div></div>
+      <div class="grid grid-2">
+        <div class="card" id="card-categories">
+          <div class="section-title" data-i18n="set_cats">🏷️ Catégories</div>
+          <div style="display:flex;gap:8px;margin-bottom:12px;" id="cat-add-row">
+            <input id="new-cat-name" data-i18n-ph="set_newcat_ph" placeholder="Nouvelle catégorie" style="flex:1;padding:9px 11px;border:1px solid rgba(31,107,43,.18);border-radius:10px;font-size:13px;background:rgba(255,255,255,.8);">
+            <button class="btn sm" onclick="addCategory()" data-i18n="set_add">+ Ajouter</button>
+          </div>
+          <div id="cat-list"></div>
+        </div>
+        <div class="card" id="card-users">
+          <div class="section-title" data-i18n="set_users">👥 Utilisateurs</div>
+          <div id="user-list"></div>
+          <button class="btn sm secondary" id="btn-add-user" style="margin-top:12px;" onclick="openUserModal()" data-i18n="set_newuser">+ Nouvel utilisateur</button>
+        </div>
+      </div>
+      <div class="card" id="card-fuel">
+        <div class="section-title" data-i18n="set_fuel_title">⛽ Carburant</div>
+        <div class="form-grid">
+          <div class="field"><label data-i18n="per_fuel_price">Prix du litre de carburant (FCFA)</label><input type="number" id="set-fuel-price" step="1" min="1"></div>
+        </div>
+        <button class="btn sm" style="margin-top:12px;" onclick="saveFuelPrice()" data-i18n="per_save">💾 Enregistrer</button>
+        <p class="cap" style="margin-top:8px;" data-i18n="set_fuel_hint">Utilisé pour l'analyse de consommation carburant (litres = montant ÷ prix).</p>
+      </div>
+      <div class="card" id="card-logo">
+        <div class="section-title" data-i18n="set_logo">🖼️ Logo de l'entreprise</div>
+        <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
+          <div style="background:linear-gradient(135deg,#eef4ee,#e3eee7);border:1px solid var(--border-2);border-radius:12px;padding:12px 16px;min-width:180px;text-align:center;">
+            <img id="logo-preview" alt="Logo" style="max-height:52px;max-width:220px;">
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="onLogoChange(event)">
+            <div class="cap" data-i18n="set_logo_hint">PNG à fond transparent recommandé. Appliqué partout (connexion, en-tête, impression, export Excel).</div>
+            <button class="btn ghost sm" style="align-self:flex-start;" onclick="resetLogo()" data-i18n="set_logo_reset">↺ Rétablir le logo par défaut</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-title" data-i18n="set_data">💾 Données &amp; sauvegarde</div>
+        <div class="alert-box info" id="data-note" data-i18n="set_data_note">ℹ️ Toutes les données sont stockées localement dans ce navigateur/appareil. Exportez régulièrement une sauvegarde JSON, et utilisez l'export Excel pour vos rapports mensuels.</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn secondary sm" onclick="backupJSON()" data-i18n="set_backup">⤓ Sauvegarde JSON</button>
+          <button class="btn secondary sm" onclick="document.getElementById('restore-file').click()" data-i18n="set_restore">⇪ Restaurer JSON</button>
+          <input type="file" id="restore-file" accept=".json" style="display:none;" onchange="restoreJSON(event)">
+          <button class="btn secondary sm" id="btn-demo-data" onclick="loadDemoData(true)" data-i18n="set_demo">🎬 Recharger données démo</button>
+          <button class="btn danger sm" onclick="wipeData()" data-i18n="set_wipe">🗑️ Tout effacer</button>
+        </div>
+      </div>
+    </section>
+  </main>
+    <div class="foot-note" data-i18n="footer">Novarea Textiles Benin · Petite Caisse Usine — v1.0 · PWA hors-ligne</div>
+  </div>
+</div>
+
+<!-- ===== MODALS ===== -->
+<div class="modal-overlay" id="modal-op"><div class="modal"><div class="modal-head"><h3 id="mop-title">Détail de l'opération</h3><button class="icon-btn" onclick="closeModal('modal-op')">✕</button></div><div class="modal-body" id="mop-body"></div><div class="modal-foot" id="mop-foot"></div></div></div>
+<div class="modal-overlay" id="modal-user"><div class="modal" style="max-width:460px;"><div class="modal-head"><h3 id="muser-title" data-i18n="muser_new">Nouvel utilisateur</h3><button class="icon-btn" onclick="closeModal('modal-user')">✕</button></div><div class="modal-body"><input type="hidden" id="muser-id"><div class="field" style="margin-bottom:12px;"><label><span data-i18n="muser_nom">Nom complet</span> <span class="req">*</span></label><input id="muser-nom"></div><div class="field" style="margin-bottom:12px;"><label><span data-i18n="muser_login">Identifiant</span> <span class="req">*</span></label><input id="muser-login"></div><div class="field" style="margin-bottom:12px;"><label><span data-i18n="muser_pass">Mot de passe</span> <span class="req">*</span></label><input id="muser-pass"></div><div class="field"><label data-i18n="muser_role">Rôle</label><select id="muser-role"><option value="caissier" data-i18n="role_caissier">Caissier</option><option value="admin" data-i18n="login_admin">Administrateur</option></select></div></div><div class="modal-foot"><button class="btn ghost" onclick="closeModal('modal-user')" data-i18n="cancel">Annuler</button><button class="btn" onclick="saveUser()" data-i18n="save">Enregistrer</button></div></div></div>
+<div class="modal-overlay" id="modal-import"><div class="modal lg"><div class="modal-head"><h3 data-i18n="mimport_title">Aperçu de l'importation</h3><button class="icon-btn" onclick="closeModal('modal-import')">✕</button></div><div class="modal-body" id="mimport-body"></div><div class="modal-foot" id="mimport-foot"></div></div></div>
+<div class="modal-overlay" id="modal-confirm"><div class="modal" style="max-width:420px;"><div class="modal-head"><h3 id="mconf-title" data-i18n="conf_title">Confirmation</h3><button class="icon-btn" onclick="closeModal('modal-confirm')">✕</button></div><div class="modal-body"><p id="mconf-text" style="font-size:14px;line-height:1.5;"></p></div><div class="modal-foot"><button class="btn ghost" onclick="closeModal('modal-confirm')" data-i18n="cancel">Annuler</button><button class="btn danger" id="mconf-ok" data-i18n="confirm_btn">Confirmer</button></div></div></div>
+
+<div id="toast-wrap"></div>
+
+<script>
+/* ============================================================
+   NOVAREA — PETITE CAISSE USINE  ·  Application (V1)
+   Stockage local (localStorage + IndexedDB pour les pièces).
+   ============================================================ */
+
+/* ---------- Marque ---------- */
+{ const _src = window.NOVAREA_LOGO_B64 || 'assets/logo-novarea.png';
+  ['login-logo','header-logo','splash-logo'].forEach(id=>{ const el=document.getElementById(id); if(el) el.src=_src; }); }
+function toggleSidebar(){
+  if(window.matchMedia('(max-width:900px)').matches){ document.body.classList.toggle('nav-open'); }
+  else { const c=document.body.classList.toggle('sidebar-collapsed'); try{ localStorage.setItem('ntb_sidebar', c?'1':'0'); }catch(e){} }
+}
+function closeSidebar(){ document.body.classList.remove('nav-open'); }
+function restoreSidebarState(){ if(localStorage.getItem('ntb_sidebar')==='1') document.body.classList.add('sidebar-collapsed'); else document.body.classList.remove('sidebar-collapsed'); }
+
+/* ---------- Constantes ---------- */
+const LS = {
+  users:'ntb_users', cats:'ntb_categories', ops:'ntb_operations',
+  periods:'ntb_periods', settings:'ntb_settings', session:'ntb_session', seeded:'ntb_seeded'
+};
+const MONTHS_FR = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+const MONTHS_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const ENTRY_CATEGORIES = ['Réapprovisionnement']; // catégories exemptées du contrôle de facture
+const FUEL_PRICE_FCFA = 750; // prix par défaut du litre de carburant (FCFA)
+function getFuelPrice(){ const p=Number(DB.settings && DB.settings.fuelPrice); return (p>0)?p:FUEL_PRICE_FCFA; }
+function getLogo(){ return (DB.settings && DB.settings.logo) || window.NOVAREA_LOGO_B64 || 'assets/logo-novarea.png'; }
+function applyLogo(){ const src=getLogo(); ['login-logo','header-logo','splash-logo'].forEach(id=>{ const el=document.getElementById(id); if(el) el.src=src; }); }
+const FUEL_KEYWORDS = ['carburant','fuel','essence','gasoil','gazole','diesel'];
+function isFuelCat(catName){ const c=String(catName||'').toLowerCase(); return FUEL_KEYWORDS.some(k=>c.includes(k)); }
+
+/* ============================================================
+   I18N — Bilingue Français / English
+   ============================================================ */
+let lang = localStorage.getItem('ntb_lang') || 'fr';
+const I18N = {
+ fr:{
+  // Nav
+  nav_dashboard:'Tableau de bord', nav_new:'Nouvelle opération', nav_registre:'Registre', nav_rapports:'Rapports & Export', nav_periodes:'Périodes', nav_settings:'Paramètres',
+  // Login
+  login_title:'Petite Caisse — Usine', login_sub:'Novarea Textiles Benin · Gestion du brouillard de caisse',
+  login_user:'Identifiant', login_pass:'Mot de passe', login_btn:'Se connecter', login_demo:'Comptes de démonstration',
+  login_admin:'Administrateur', login_caissier:'Caissier', login_err:'Identifiant ou mot de passe incorrect.',
+  // Header
+  app_title:'PETITE CAISSE — USINE', app_sub:'Novarea Textiles Benin', btn_install:'⤓ Installer', logout:'Se déconnecter',
+  role_admin:'Admin', role_caissier:'Caissier',
+  // Common
+  all_periods:'Toutes périodes', all_months:'Tous les mois', all_cats:'Toutes catégories', all_benef:'Tous bénéficiaires',
+  in_out:'Entrées + Sorties', entries:'Entrées', exits:'Sorties', reset:'↺ Réinitialiser', save:'Enregistrer', cancel:'Annuler',
+  close:'Fermer', del:'Supprimer', edit:'Modifier', op_no:'Opération N°', none:'Aucune', confirm_btn:'Confirmer',
+  cloud_sync_err:'Erreur de synchronisation cloud : {0}', cloud_users_note:'Les comptes sont gérés dans le tableau de bord Supabase (Authentication → Users).',
+  // Dashboard
+  dash_title:'Tableau de bord', dash_sub:"Vue d'ensemble des mouvements de caisse.",
+  k_solde:'💰 Solde actuel', k_solde_sub:'Solde global de la caisse', k_ouverture:"🔓 Solde d'ouverture", k_ouverture_sub:'Début de période',
+  k_count:"📊 Nombre d'opérations", k_missing:'⚠️ Justificatifs manquants', k_in:'⬆️ Total entrées', k_out:'⬇️ Total sorties',
+  k_today:'📅 Dépenses du jour', k_month:'🗓️ Dépenses du mois',
+  count_sub:'{0} entrées · {1} sorties', missing_sub:'{0} concernés',
+  chart_trend:'📈 Évolution des entrées & sorties', chart_cat:'🍩 Répartition des sorties par catégorie',
+  recent:'🕑 Dernières opérations', topcat:'🏷️ Principales catégories de dépenses',
+  f_km:'Kilométrage actuel du véhicule', f_km_hint:'Relevé du compteur (km) — pour l\'analyse de consommation.', mop_km:'Kilométrage / carburant',
+  fuel_title:'⛽ Analyse carburant par véhicule', fuel_none:'Aucune dépense de carburant sur la période.',
+  fuel_note:'Prix du litre : <b>{0} FCFA</b> · Total : <b>{1} L</b> pour <b>{2}</b>.',
+  fuel_veh:'Véhicule / Chauffeur', fuel_fills:'Pleins', fuel_liters:'Litres', fuel_cost:'Coût', fuel_dist:'Distance parcourue', fuel_costkm:'Coût / km', fuel_conso:'Consommation', fuel_need_km:'Saisir le km sur ≥2 pleins',
+  fuel_hint:"Analyse sur l'ensemble de l'historique. La consommation (L/100km) et le coût/km sont calculés par la méthode plein-à-plein à partir des relevés de kilométrage. Saisissez le kilométrage à chaque demande de carburant : dès 2 relevés pour un véhicule, sa consommation s'affiche.",
+  no_ops:'Aucune opération enregistrée.', no_exits_period:'Aucune sortie sur la période.', no_match:'Aucune opération ne correspond aux filtres.',
+  alert_missing:'⚠️ <b>{0} dépense(s)</b> sans numéro de facture pour un total de <b>{1}</b>. <button class="link-btn" onclick="showMissingInRegistre()">Voir dans le registre →</button>',
+  alert_neg:'⛔ Le solde de caisse est négatif ({0}). Vérifiez les opérations.', flag_missing:'⚠ sans facture',
+  // New operation
+  new_title:'Nouvelle opération', new_sub:'Enregistrer une entrée ou une sortie de caisse.',
+  f_type:"Type d'opération", f_type_in:'⬆️ Entrée (fonds reçus)', f_type_out:'⬇️ Sortie (dépense)',
+  f_montant:'Montant (FCFA)', f_cat:'Catégorie', f_datedec:'Date de décaissement / réception', f_datefact:"Date d'émission facture",
+  f_datefact_hint:'Laisser vide si non applicable (N/A)', f_numfact:'N° de facture ou de reçu', f_numfact_ph:'ex : 12120 ou S26/HS0167',
+  f_numfact_hint:'Chiffres et lettres acceptés', f_benef:'Bénéficiaire / Provenance', f_benef_ph:'ex : Driver Bus - Constant',
+  f_desc:'Description', f_desc_ph:'ex : Achat carburant véhicule usine', f_motif:"⚠️ Motif de l'absence de facture",
+  motif_choose:'— Choisir un motif —', motif_informel:"Achat auprès d'un vendeur informel", motif_transport:'Frais de transport',
+  motif_peage:'Péage', motif_urgence:'Urgence opérationnelle', motif_attente:'Reçu en attente', motif_autre:'Autre motif',
+  f_motif_hint:"Obligatoire pour toute sortie sans numéro de facture / reçu.", f_piece:'Pièce justificative (photo / document)',
+  f_piece_hint:'Facultatif — image compressée automatiquement.', f_piece_required_hint:'📸 Photo de la facture obligatoire (un n° de facture est renseigné).', f_comment:'Commentaire', f_optional:'Facultatif',
+  solde_after:'Solde après opération (estimé)', op_save:"💾 Enregistrer l'opération", op_save_edit:'💾 Enregistrer les modifications',
+  op_clear:'Effacer', op_cancel_edit:'Annuler la modification', statut_prefix:'Statut justificatif : ',
+  // Registre
+  reg_title:'Registre des opérations', reg_sub:'Toutes les entrées et sorties de la caisse.', export_filtered:'⤓ Exporter (filtré)',
+  reg_search:'🔎 Rechercher (bénéficiaire, description, n°…)', chip_nofact:'⚠️ Sans facture',
+  th_num:'N°', th_mois:'Mois', th_datefact:'Date facture', th_datedec:'Date décaiss./récept.', th_numfact:'N° facture',
+  th_benef:'Bénéficiaire', th_desc:'Description', th_cat:'Catégorie', th_entree:'Entrée', th_sortie:'Sortie', th_solde:'Solde',
+  th_justif:'Justif.', th_actions:'Actions', badge_missing:'⚠ Justificatif manquant', nb_ops:'{0} opération(s)',
+  chip_dup:'🧾 Doublons', badge_dup:'⚠ Doublon facture', dup_invoice_badge:'Facture déjà saisie', see_registre:'Voir →',
+  alert_dup:'<b>{0} numéro(s) de facture en double</b> — {1} opérations concernées.',
+  err_dup_invoice:'Cette facture existe déjà (opération N°{0}, bénéficiaire : {1}). Saisie en double interdite.',
+  // Rapports
+  rap_title:'Rapports & Exportation', rap_sub:'Générer des rapports Excel professionnels.',
+  export_excel:'⤓ Exporter en Excel', report_period:'Période du rapport', all_ops:'Toutes les opérations',
+  export_note:'Le fichier reprend la structure du brouillard actuel (11 colonnes) + une colonne « Statut du justificatif ». Logo, période, responsable, soldes et totaux inclus. Les dépenses sans facture sont surlignées.',
+  report_monthly:'📄 Rapport mensuel complet', report_all:'📚 Toutes les opérations',
+  import_title:"⇪ Importer l'ancien fichier Excel",
+  import_note:'Importez les opérations depuis un fichier au format du brouillard Novarea (colonnes N°, Mois, Dates, N° facture, Bénéficiaire, Description, Catégorie, Entrée, Sortie…). Un aperçu est affiché avant validation.',
+  import_only:'Seul le format Excel (.xlsx) de Novarea est pris en charge.', rap_preview:'📋 Aperçu du rapport sélectionné',
+  bil_title:'🧮 Billetage — Comptage de caisse', bil_mois:'Mois', bil_date:'Date de billetage', bil_solde_theo:'Solde théorique de la caisse',
+  bil_billets:'Billets', bil_pieces:'Pièces', bil_devises:'Devises (converti en FCFA)', bil_autres:'Autres (FCFA)',
+  bil_total_especes:'Total espèces', bil_total_encaisse:'TOTAL ENCAISSÉ (compté)', bil_export:'⤓ Exporter le billetage (Excel)', bil_print:'🖨 Imprimer', bil_reset:'↺ Réinitialiser',
+  bil_denom:'Coupure', bil_nbre:'Nombre', bil_total:'Total F CFA', bil_subtotal:'Sous-total',
+  bil_ecart_ok:'La caisse comptée correspond au solde théorique.', bil_ecart:'Écart avec le solde théorique : {0}', bil_ecart_col:'Écart (compté − théorique)',
+  bil_x_title:'BILLETAGE CAISSE — USINE NTB', bil_x_totbillets:'TOTAL BILLETS F CFA', bil_x_totpieces:'TOTAL PIÈCES F CFA', t_bil_exported:'Billetage exporté',
+  sum_open:"Solde ouverture", sum_in:'Total entrées', sum_out:'Total sorties', sum_close:'Solde clôture',
+  sum_line:'Période : <b>{0}</b> · {1} opération(s) · Responsable : <b>{2}</b>', sum_missing:' · <span style="color:var(--warn);font-weight:700;">⚠ {0} sans facture ({1})</span>',
+  // Periodes
+  per_title:'Gestion des périodes', per_sub:"Soldes d'ouverture, clôtures et report mensuel.",
+  per_initial:'⚙️ Solde initial de la caisse', per_solde_init:'Solde initial (avant toute opération)', per_resp:'Responsable / Caissier', per_fuel_price:'Prix du litre de carburant (FCFA)',
+  per_save:'💾 Enregistrer', per_init_note:"Le solde d'ouverture de chaque mois est calculé automatiquement (report du solde de clôture du mois précédent).",
+  per_monthly:'🗓️ Périodes mensuelles', per_th_open:"Solde d'ouverture", per_th_close:'Solde de clôture', per_th_ops:'Opérations',
+  per_th_status:'Statut', per_th_action:'Action', per_no:'Aucune période — enregistrez une opération.',
+  per_closed:'🔒 Clôturé', per_open:'Ouvert', per_close_btn:'🔒 Clôturer', per_reopen_btn:'🔓 Rouvrir',
+  // Settings
+  set_title:'Paramètres', set_sub:'Catégories, utilisateurs et données.', set_cats:'🏷️ Catégories', set_newcat_ph:'Nouvelle catégorie',
+  set_add:'+ Ajouter', set_users:'👥 Utilisateurs', set_newuser:'+ Nouvel utilisateur', set_data:'💾 Données & sauvegarde',
+  set_data_note:'ℹ️ Toutes les données sont stockées localement dans ce navigateur/appareil. Exportez régulièrement une sauvegarde JSON, et utilisez l\'export Excel pour vos rapports mensuels.',
+  set_data_note_cloud:"☁ <b>Mode cloud actif.</b> Les données sont synchronisées en temps réel dans le cloud (Supabase) et accessibles depuis <b>n'importe quel poste connecté</b>. Une copie locale est conservée pour la consultation hors-ligne. La sauvegarde JSON et l'export Excel restent utiles pour l'archivage.",
+  set_backup:'⤓ Sauvegarde JSON', set_restore:'⇪ Restaurer JSON', set_demo:'🎬 Recharger données démo', set_wipe:'🗑️ Tout effacer',
+  set_fuel_title:'⛽ Carburant', set_fuel_hint:'Utilisé pour l\'analyse de consommation carburant (litres = montant ÷ prix).',
+  set_logo:"🖼️ Logo de l'entreprise", set_logo_hint:'PNG à fond transparent recommandé. Appliqué partout (connexion, en-tête, impression, export Excel).', set_logo_reset:'↺ Rétablir le logo par défaut',
+  t_logo_saved:'Logo mis à jour', t_logo_err:'Impossible de lire cette image', t_logo_reset:'Logo par défaut rétabli', c_logo_reset:'Rétablir le logo Novarea par défaut ?',
+  cat_used:'{0} op.', cat_deactivate:'🚫 Désactiver', cat_activate:'✓ Activer', cat_entry_tag:'Entrée',
+  // User modal
+  muser_new:'Nouvel utilisateur', muser_edit:"Modifier l'utilisateur", muser_nom:'Nom complet', muser_login:'Identifiant',
+  muser_pass:'Mot de passe', muser_role:'Rôle',
+  // Op detail modal
+  mop_type:'Type', mop_montant:'Montant', mop_solde:'Solde après opération', mop_mois:'Mois', mop_datefact:'Date facture',
+  mop_datedec:'Date décaissement/réception', mop_numfact:'N° facture / reçu', mop_benef:'Bénéficiaire / Provenance',
+  mop_desc:'Description', mop_cat:'Catégorie', mop_statut:'Statut justificatif', mop_motif:'Motif absence facture',
+  mop_piece:'Pièce justificative', mop_comment:'Commentaire', mop_saisi:'Saisi par', mop_modif:'Modifié par',
+  mop_print:'🖨 Imprimer', mop_edit:'✏️ Modifier', mop_seepiece:'📎 Voir la pièce',
+  // Import modal
+  mimport_title:"Aperçu de l'importation",
+  mimport_summary:'📄 <b>{0}</b> ligne(s) lues · <b style="color:var(--green-dark)">{1}</b> valides · <b style="color:var(--warn)">{2}</b> doublons · <b style="color:var(--danger)">{3}</b> en erreur.',
+  mimport_skipdup:'Ignorer les doublons', mimport_btn:'✓ Importer {0} opération(s)', mimport_dup:'Doublon', mimport_ok:'OK',
+  imp_th_state:'État', imp_th_num:'N°', imp_th_date:'Date', imp_th_numfact:'N° fact.', imp_th_benef:'Bénéficiaire', imp_th_desc:'Description', imp_th_cat:'Catégorie', imp_th_in:'Entrée', imp_th_out:'Sortie',
+  imp_e_amount:'Montant invalide', imp_e_date:'Date décaiss. manquante', imp_e_benef:'Bénéficiaire manquant',
+  imp_opening:"Solde d'ouverture / Entrée de fonds", imp_unspecified:'Non précisé',
+  imp_replace:'Remplacer les opérations existantes (recommandé pour importer le fichier complet)',
+  imp_totals:'Entrées : <b>{0}</b> · Sorties : <b>{1}</b> · Solde : <b>{2}</b>',
+  // Confirm / print
+  conf_title:'Confirmation', conf_del_op:"Supprimer l'opération", conf_del_text:"Supprimer l'opération <b>N°{0}</b> ({1}, {2}) ? Cette action est irréversible.",
+  print_receipt:"Reçu d'opération N°",
+  visa_caissier:'Visa Caissier', visa_resp:'Visa Responsable', print_org:'Novarea Textiles Benin — Brouillard de caisse (Usine)',
+  // Footer
+  footer:'Novarea Textiles Benin · Petite Caisse Usine — v1.0 · PWA hors-ligne',
+  remove:'retirer', piece_current:'Pièce actuelle : {0} — ', piece_removed:"Pièce retirée à l'enregistrement.",
+  // Statuts (affichage)
+  st_conforme:'✓ Conforme', st_nofact:'⚠ N° facture manquant', st_nopiece:'⚠ Pièce manquante',
+  // Toasts / confirms
+  t_storage:'Espace de stockage insuffisant', t_op_saved:'Opération N°{0} enregistrée', t_op_edited:'Opération N°{0} modifiée',
+  t_op_deleted:'Opération supprimée', t_cat_added:'Catégorie ajoutée', t_cat_exists:'Catégorie déjà existante', t_cat_renamed:'Catégorie renommée',
+  t_rename_prompt:'Renommer la catégorie :', t_user_saved:'Utilisateur enregistré', t_login_taken:'Identifiant déjà utilisé',
+  t_all_required:'Tous les champs sont requis', t_no_self_delete:'Impossible de supprimer votre propre compte', t_user_del_confirm:'Supprimer cet utilisateur ?',
+  t_restored:'Données restaurées', t_invalid_file:'Fichier invalide', t_json_err:'Erreur de lecture JSON', t_wiped:'Données effacées',
+  t_backup_dl:'Sauvegarde JSON téléchargée', t_excel_exported:'Fichier Excel exporté : {0}', t_excel_gen:'Génération du fichier Excel…',
+  t_excel_loading:'Bibliothèque Excel en cours de chargement, réessayez', t_no_export:'Aucune opération à exporter',
+  t_imported:'{0} opération(s) importée(s)', t_headers_err:'En-têtes non reconnus. Vérifiez le format Novarea.',
+  t_read_err:'Erreur de lecture du fichier : {0}', t_nothing_import:'Rien à importer', t_edit_denied:'Modification non autorisée (période clôturée)',
+  t_piece_notfound:'Pièce introuvable', t_allow_popup:'Autorisez les fenêtres pop-up', t_settings_saved:'Paramètres enregistrés',
+  t_period_closed:'{0} clôturé', t_period_reopened:'{0} rouvert', t_nofact_saved:'Dépense sans facture enregistrée avec motif : {0}',
+  t_demo_loaded:'Données de démonstration chargées',
+  c_overbalance:'⚠️ Cette sortie ({0}) dépasse le solde disponible ({1}). Enregistrer quand même ?',
+  c_close_period:'Clôturer {0} ? Les opérations de ce mois ne pourront plus être modifiées (sauf réouverture par un administrateur).',
+  c_wipe:'⚠️ Effacer TOUTES les opérations, catégories et périodes ? (les utilisateurs sont conservés)',
+  c_restore:'Remplacer toutes les données actuelles par cette sauvegarde ?', c_reload_demo:'Recharger un jeu de données de démonstration ? Les opérations actuelles seront remplacées.',
+  err_montant:'Le montant doit être supérieur à zéro.', err_cat:'La catégorie est obligatoire.', err_datedec:'La date de décaissement/réception est obligatoire.',
+  err_benef:'Le bénéficiaire / la provenance est obligatoire.', err_desc:'La description est obligatoire.',
+  err_motif:"Le motif de l'absence de facture est obligatoire pour une sortie sans numéro de facture.",
+  err_piece_required:"Une photo de la facture est obligatoire lorsqu'un numéro de facture est renseigné.",
+  // Excel export labels
+  x_title:'RAPPORT DE PETITE CAISSE – USINE', x_sub:'Novarea Textiles Benin — Brouillard de caisse',
+  x_period:'Période :', x_open:"Solde d'ouverture :", x_resp:'Responsable / Caissier :', x_totin:'Total des entrées :',
+  x_expdate:"Date d'exportation :", x_totout:'Total des sorties :', x_nbops:"Nombre d'opérations :", x_close:'Solde de clôture :',
+  x_h_num:'N°', x_h_mois:'Mois', x_h_datefact:'Date émission facture', x_h_datedec:'Date décaiss./réception', x_h_numfact:'N° Facture',
+  x_h_benef:'Bénéficiaire', x_h_desc:'Description', x_h_cat:'Catégorie', x_h_in:'Entrée', x_h_out:'Sortie', x_h_solde:'Solde',
+  x_h_statut:'Statut du justificatif', x_totaux:'TOTAUX',
+  st_full_conforme:'Conforme', st_full_nofact:'Numéro de facture manquant', st_full_nopiece:'Pièce justificative manquante',
+  import_await:'Importé — reçu en attente', await_receipt:'Reçu en attente'
+ },
+ en:{
+  nav_dashboard:'Dashboard', nav_new:'New transaction', nav_registre:'Ledger', nav_rapports:'Reports & Export', nav_periodes:'Periods', nav_settings:'Settings',
+  login_title:'Petty Cash — Factory', login_sub:'Novarea Textiles Benin · Cash journal management',
+  login_user:'Username', login_pass:'Password', login_btn:'Sign in', login_demo:'Demo accounts',
+  login_admin:'Administrator', login_caissier:'Cashier', login_err:'Incorrect username or password.',
+  app_title:'PETTY CASH — FACTORY', app_sub:'Novarea Textiles Benin', btn_install:'⤓ Install', logout:'Sign out',
+  role_admin:'Admin', role_caissier:'Cashier',
+  all_periods:'All periods', all_months:'All months', all_cats:'All categories', all_benef:'All payees',
+  in_out:'In + Out', entries:'Inflows', exits:'Outflows', reset:'↺ Reset', save:'Save', cancel:'Cancel',
+  close:'Close', del:'Delete', edit:'Edit', op_no:'Transaction No.', none:'None', confirm_btn:'Confirm',
+  cloud_sync_err:'Cloud sync error: {0}', cloud_users_note:'Accounts are managed in the Supabase dashboard (Authentication → Users).',
+  dash_title:'Dashboard', dash_sub:'Overview of cash movements.',
+  k_solde:'💰 Current balance', k_solde_sub:'Overall cash balance', k_ouverture:'🔓 Opening balance', k_ouverture_sub:'Start of period',
+  k_count:'📊 Number of transactions', k_missing:'⚠️ Missing supporting docs', k_in:'⬆️ Total inflows', k_out:'⬇️ Total outflows',
+  k_today:"📅 Today's expenses", k_month:"🗓️ This month's expenses",
+  count_sub:'{0} inflows · {1} outflows', missing_sub:'{0} affected',
+  chart_trend:'📈 Inflows & outflows trend', chart_cat:'🍩 Outflows by category',
+  recent:'🕑 Latest transactions', topcat:'🏷️ Top expense categories',
+  f_km:'Current vehicle mileage', f_km_hint:'Odometer reading (km) — for consumption analysis.', mop_km:'Mileage / fuel',
+  fuel_title:'⛽ Fuel analysis by vehicle', fuel_none:'No fuel expense for this period.',
+  fuel_note:'Price per liter: <b>{0} FCFA</b> · Total: <b>{1} L</b> for <b>{2}</b>.',
+  fuel_veh:'Vehicle / Driver', fuel_fills:'Fills', fuel_liters:'Liters', fuel_cost:'Cost', fuel_dist:'Distance driven', fuel_costkm:'Cost / km', fuel_conso:'Consumption', fuel_need_km:'Enter km on ≥2 fills',
+  fuel_hint:'Analysis over the full history. Consumption (L/100km) and cost/km use the full-to-full method from odometer readings. Enter mileage at each fuel request: as soon as a vehicle has 2 readings, its consumption is shown.',
+  no_ops:'No transaction recorded.', no_exits_period:'No outflow for this period.', no_match:'No transaction matches the filters.',
+  alert_missing:'⚠️ <b>{0} expense(s)</b> with no invoice number, totalling <b>{1}</b>. <button class="link-btn" onclick="showMissingInRegistre()">See in ledger →</button>',
+  alert_neg:'⛔ The cash balance is negative ({0}). Please review the transactions.', flag_missing:'⚠ no invoice',
+  new_title:'New transaction', new_sub:'Record a cash inflow or outflow.',
+  f_type:'Transaction type', f_type_in:'⬆️ Inflow (funds received)', f_type_out:'⬇️ Outflow (expense)',
+  f_montant:'Amount (FCFA)', f_cat:'Category', f_datedec:'Disbursement / receipt date', f_datefact:'Invoice issue date',
+  f_datefact_hint:'Leave empty if not applicable (N/A)', f_numfact:'Invoice or receipt number', f_numfact_ph:'e.g. 12120 or S26/HS0167',
+  f_numfact_hint:'Letters and digits allowed', f_benef:'Payee / Source', f_benef_ph:'e.g. Driver Bus - Constant',
+  f_desc:'Description', f_desc_ph:'e.g. Fuel purchase for factory vehicle', f_motif:'⚠️ Reason for missing invoice',
+  motif_choose:'— Choose a reason —', motif_informel:'Purchase from an informal vendor', motif_transport:'Transport costs',
+  motif_peage:'Toll', motif_urgence:'Operational emergency', motif_attente:'Receipt pending', motif_autre:'Other reason',
+  f_motif_hint:'Required for any outflow without an invoice / receipt number.', f_piece:'Supporting document (photo / file)',
+  f_piece_hint:'Optional — image compressed automatically.', f_piece_required_hint:'📸 Invoice photo required (an invoice number is provided).', f_comment:'Comment', f_optional:'Optional',
+  solde_after:'Balance after transaction (estimate)', op_save:'💾 Save transaction', op_save_edit:'💾 Save changes',
+  op_clear:'Clear', op_cancel_edit:'Cancel edit', statut_prefix:'Document status: ',
+  reg_title:'Transaction ledger', reg_sub:'All cash inflows and outflows.', export_filtered:'⤓ Export (filtered)',
+  reg_search:'🔎 Search (payee, description, no.…)', chip_nofact:'⚠️ No invoice',
+  th_num:'No.', th_mois:'Month', th_datefact:'Invoice date', th_datedec:'Disb./receipt date', th_numfact:'Invoice no.',
+  th_benef:'Payee', th_desc:'Description', th_cat:'Category', th_entree:'Inflow', th_sortie:'Outflow', th_solde:'Balance',
+  th_justif:'Doc.', th_actions:'Actions', badge_missing:'⚠ Missing document', nb_ops:'{0} transaction(s)',
+  chip_dup:'🧾 Duplicates', badge_dup:'⚠ Duplicate invoice', dup_invoice_badge:'Invoice already entered', see_registre:'View →',
+  alert_dup:'<b>{0} duplicate invoice number(s)</b> — {1} transactions affected.',
+  err_dup_invoice:'This invoice already exists (transaction No.{0}, payee: {1}). Duplicate entry not allowed.',
+  rap_title:'Reports & Export', rap_sub:'Generate professional Excel reports.',
+  export_excel:'⤓ Export to Excel', report_period:'Report period', all_ops:'All transactions',
+  export_note:'The file follows the current cash journal structure (11 columns) + a “Document status” column. Logo, period, manager, balances and totals included. Expenses without an invoice are highlighted.',
+  report_monthly:'📄 Full monthly report', report_all:'📚 All transactions',
+  import_title:'⇪ Import the old Excel file',
+  import_note:'Import transactions from a file in the Novarea cash-journal format (columns No., Month, Dates, Invoice no., Payee, Description, Category, Inflow, Outflow…). A preview is shown before validation.',
+  import_only:'Only the Novarea Excel (.xlsx) format is supported.', rap_preview:'📋 Selected report preview',
+  bil_title:'🧮 Cash count (denominations)', bil_mois:'Month', bil_date:'Count date', bil_solde_theo:'Theoretical cash balance',
+  bil_billets:'Notes', bil_pieces:'Coins', bil_devises:'Foreign currency (in FCFA)', bil_autres:'Other (FCFA)',
+  bil_total_especes:'Total cash', bil_total_encaisse:'TOTAL COUNTED', bil_export:'⤓ Export cash count (Excel)', bil_print:'🖨 Print', bil_reset:'↺ Reset',
+  bil_denom:'Denomination', bil_nbre:'Count', bil_total:'Total F CFA', bil_subtotal:'Subtotal',
+  bil_ecart_ok:'Counted cash matches the theoretical balance.', bil_ecart:'Difference vs theoretical balance: {0}', bil_ecart_col:'Difference (counted − theoretical)',
+  bil_x_title:'CASH COUNT — NTB FACTORY', bil_x_totbillets:'TOTAL NOTES F CFA', bil_x_totpieces:'TOTAL COINS F CFA', t_bil_exported:'Cash count exported',
+  sum_open:'Opening balance', sum_in:'Total inflows', sum_out:'Total outflows', sum_close:'Closing balance',
+  sum_line:'Period: <b>{0}</b> · {1} transaction(s) · Manager: <b>{2}</b>', sum_missing:' · <span style="color:var(--warn);font-weight:700;">⚠ {0} without invoice ({1})</span>',
+  per_title:'Period management', per_sub:'Opening balances, closures and monthly carry-over.',
+  per_initial:'⚙️ Initial cash balance', per_solde_init:'Initial balance (before any transaction)', per_resp:'Manager / Cashier', per_fuel_price:'Fuel price per liter (FCFA)',
+  per_save:'💾 Save', per_init_note:'Each month opening balance is computed automatically (carried over from the previous month closing balance).',
+  per_monthly:'🗓️ Monthly periods', per_th_open:'Opening balance', per_th_close:'Closing balance', per_th_ops:'Transactions',
+  per_th_status:'Status', per_th_action:'Action', per_no:'No period — record a transaction.',
+  per_closed:'🔒 Closed', per_open:'Open', per_close_btn:'🔒 Close', per_reopen_btn:'🔓 Reopen',
+  set_title:'Settings', set_sub:'Categories, users and data.', set_cats:'🏷️ Categories', set_newcat_ph:'New category',
+  set_add:'+ Add', set_users:'👥 Users', set_newuser:'+ New user', set_data:'💾 Data & backup',
+  set_data_note:'ℹ️ All data is stored locally in this browser/device. Export a JSON backup regularly, and use the Excel export for your monthly reports.',
+  set_data_note_cloud:'☁ <b>Cloud mode active.</b> Data is synced in real time to the cloud (Supabase) and accessible from <b>any connected device</b>. A local copy is kept for offline viewing. JSON backup and Excel export remain useful for archiving.',
+  set_backup:'⤓ JSON backup', set_restore:'⇪ Restore JSON', set_demo:'🎬 Reload demo data', set_wipe:'🗑️ Erase everything',
+  set_fuel_title:'⛽ Fuel', set_fuel_hint:'Used for the fuel consumption analysis (liters = amount ÷ price).',
+  set_logo:'🖼️ Company logo', set_logo_hint:'Transparent PNG recommended. Applied everywhere (login, header, print, Excel export).', set_logo_reset:'↺ Restore default logo',
+  t_logo_saved:'Logo updated', t_logo_err:'Cannot read this image', t_logo_reset:'Default logo restored', c_logo_reset:'Restore the default Novarea logo?',
+  cat_used:'{0} tx', cat_deactivate:'🚫 Deactivate', cat_activate:'✓ Activate', cat_entry_tag:'Inflow',
+  muser_new:'New user', muser_edit:'Edit user', muser_nom:'Full name', muser_login:'Username', muser_pass:'Password', muser_role:'Role',
+  mop_type:'Type', mop_montant:'Amount', mop_solde:'Balance after transaction', mop_mois:'Month', mop_datefact:'Invoice date',
+  mop_datedec:'Disbursement/receipt date', mop_numfact:'Invoice / receipt no.', mop_benef:'Payee / Source',
+  mop_desc:'Description', mop_cat:'Category', mop_statut:'Document status', mop_motif:'Reason for missing invoice',
+  mop_piece:'Supporting document', mop_comment:'Comment', mop_saisi:'Recorded by', mop_modif:'Modified by',
+  mop_print:'🖨 Print', mop_edit:'✏️ Edit', mop_seepiece:'📎 View document',
+  mimport_title:'Import preview',
+  mimport_summary:'📄 <b>{0}</b> row(s) read · <b style="color:var(--green-dark)">{1}</b> valid · <b style="color:var(--warn)">{2}</b> duplicates · <b style="color:var(--danger)">{3}</b> in error.',
+  mimport_skipdup:'Skip duplicates', mimport_btn:'✓ Import {0} transaction(s)', mimport_dup:'Duplicate', mimport_ok:'OK',
+  imp_th_state:'State', imp_th_num:'No.', imp_th_date:'Date', imp_th_numfact:'Invoice no.', imp_th_benef:'Payee', imp_th_desc:'Description', imp_th_cat:'Category', imp_th_in:'Inflow', imp_th_out:'Outflow',
+  imp_e_amount:'Invalid amount', imp_e_date:'Disb. date missing', imp_e_benef:'Payee missing',
+  imp_opening:'Opening balance / Funds in', imp_unspecified:'Unspecified',
+  imp_replace:'Replace existing transactions (recommended when importing the full file)',
+  imp_totals:'Inflows: <b>{0}</b> · Outflows: <b>{1}</b> · Balance: <b>{2}</b>',
+  conf_title:'Confirmation', conf_del_op:'Delete transaction', conf_del_text:'Delete transaction <b>No.{0}</b> ({1}, {2})? This action is irreversible.',
+  print_receipt:'Transaction receipt No.',
+  visa_caissier:'Cashier signature', visa_resp:'Manager signature', print_org:'Novarea Textiles Benin — Cash journal (Factory)',
+  footer:'Novarea Textiles Benin · Factory Petty Cash — v1.0 · Offline PWA',
+  remove:'remove', piece_current:'Current document: {0} — ', piece_removed:'Document will be removed on save.',
+  st_conforme:'✓ Compliant', st_nofact:'⚠ Invoice no. missing', st_nopiece:'⚠ Document missing',
+  t_storage:'Not enough storage space', t_op_saved:'Transaction No.{0} recorded', t_op_edited:'Transaction No.{0} updated',
+  t_op_deleted:'Transaction deleted', t_cat_added:'Category added', t_cat_exists:'Category already exists', t_cat_renamed:'Category renamed',
+  t_rename_prompt:'Rename category:', t_user_saved:'User saved', t_login_taken:'Username already used',
+  t_all_required:'All fields are required', t_no_self_delete:'You cannot delete your own account', t_user_del_confirm:'Delete this user?',
+  t_restored:'Data restored', t_invalid_file:'Invalid file', t_json_err:'JSON read error', t_wiped:'Data erased',
+  t_backup_dl:'JSON backup downloaded', t_excel_exported:'Excel file exported: {0}', t_excel_gen:'Generating the Excel file…',
+  t_excel_loading:'Excel library still loading, please retry', t_no_export:'No transaction to export',
+  t_imported:'{0} transaction(s) imported', t_headers_err:'Headers not recognized. Check the Novarea format.',
+  t_read_err:'File read error: {0}', t_nothing_import:'Nothing to import', t_edit_denied:'Editing not allowed (period closed)',
+  t_piece_notfound:'Document not found', t_allow_popup:'Please allow pop-up windows', t_settings_saved:'Settings saved',
+  t_period_closed:'{0} closed', t_period_reopened:'{0} reopened', t_nofact_saved:'Expense without invoice recorded with reason: {0}',
+  t_demo_loaded:'Demo data loaded',
+  c_overbalance:'⚠️ This outflow ({0}) exceeds the available balance ({1}). Record anyway?',
+  c_close_period:'Close {0}? Transactions of this month can no longer be edited (unless reopened by an administrator).',
+  c_wipe:'⚠️ Erase ALL transactions, categories and periods? (users are kept)',
+  c_restore:'Replace all current data with this backup?', c_reload_demo:'Reload a demo data set? Current transactions will be replaced.',
+  err_montant:'The amount must be greater than zero.', err_cat:'Category is required.', err_datedec:'The disbursement/receipt date is required.',
+  err_benef:'Payee / source is required.', err_desc:'Description is required.',
+  err_motif:'The reason for the missing invoice is required for an outflow without an invoice number.',
+  err_piece_required:'An invoice photo is required when an invoice number is provided.',
+  x_title:'PETTY CASH REPORT – FACTORY', x_sub:'Novarea Textiles Benin — Cash journal',
+  x_period:'Period:', x_open:'Opening balance:', x_resp:'Manager / Cashier:', x_totin:'Total inflows:',
+  x_expdate:'Export date:', x_totout:'Total outflows:', x_nbops:'Number of transactions:', x_close:'Closing balance:',
+  x_h_num:'No.', x_h_mois:'Month', x_h_datefact:'Invoice issue date', x_h_datedec:'Disb./receipt date', x_h_numfact:'Invoice No.',
+  x_h_benef:'Payee', x_h_desc:'Description', x_h_cat:'Category', x_h_in:'Inflow', x_h_out:'Outflow', x_h_solde:'Balance',
+  x_h_statut:'Document status', x_totaux:'TOTALS',
+  st_full_conforme:'Compliant', st_full_nofact:'Invoice number missing', st_full_nopiece:'Supporting document missing',
+  import_await:'Imported — receipt pending', await_receipt:'Receipt pending'
+ }
+};
+function t(key){ let s = (I18N[lang] && I18N[lang][key]!=null) ? I18N[lang][key] : (I18N.fr[key]!=null?I18N.fr[key]:key);
+  for(let i=1;i<arguments.length;i++){ s = s.split('{'+(i-1)+'}').join(arguments[i]); } return s; }
+function monthsArr(){ return lang==='en'?MONTHS_EN:MONTHS_FR; }
+function applyI18n(){
+  document.querySelectorAll('[data-i18n]').forEach(el=>{ el.textContent=t(el.getAttribute('data-i18n')); });
+  document.querySelectorAll('[data-i18n-html]').forEach(el=>{ el.innerHTML=t(el.getAttribute('data-i18n-html')); });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el=>{ el.setAttribute('placeholder',t(el.getAttribute('data-i18n-ph'))); });
+  document.querySelectorAll('[data-i18n-title]').forEach(el=>{ el.setAttribute('title',t(el.getAttribute('data-i18n-title'))); });
+  document.documentElement.lang=lang;
+  updateLangButtons();
+}
+function updateLangButtons(){ document.querySelectorAll('.lang-btn').forEach(b=>b.classList.toggle('active',b.getAttribute('data-lang')===lang)); }
+function setLang(l){
+  lang=l; localStorage.setItem('ntb_lang',l);
+  applyI18n();
+  if(DB.session){ buildTabs(); refreshAll(); showSection(currentSection); }
+}
+
+/* ---------- Data layer ---------- */
+function load(key,def){ try{ const v=localStorage.getItem(key); return v?JSON.parse(v):def; }catch(e){ return def; } }
+function save(key,val){ try{ localStorage.setItem(key,JSON.stringify(val)); return true; }catch(e){ toast(t('t_storage'),'err'); return false; } }
+let DB = { users:[], cats:[], ops:[], periods:[], settings:{}, session:null };
+
+function reloadDB(){
+  DB.users = load(LS.users,[]);
+  DB.cats = load(LS.cats,[]);
+  DB.ops = load(LS.ops,[]);
+  DB.periods = load(LS.periods,[]);
+  DB.settings = load(LS.settings,{ soldeInitial:0, responsable:'Ashraf AMADOU', devise:'FCFA' });
+  DB.session = load(LS.session,null);
+}
+function persist(what){
+  if(!what||what==='ops') save(LS.ops,DB.ops);
+  if(!what||what==='cats') save(LS.cats,DB.cats);
+  if(!what||what==='users') save(LS.users,DB.users);
+  if(!what||what==='periods') save(LS.periods,DB.periods);
+  if(!what||what==='settings') save(LS.settings,DB.settings);
+}
+
+/* ---------- IndexedDB (pièces justificatives) ---------- */
+let _idb=null;
+function idb(){ return new Promise((res,rej)=>{ if(_idb) return res(_idb);
+  const r=indexedDB.open('ntb_pieces',1);
+  r.onupgradeneeded=()=>{ if(!r.result.objectStoreNames.contains('pieces')) r.result.createObjectStore('pieces'); };
+  r.onsuccess=()=>{ _idb=r.result; res(_idb); }; r.onerror=()=>rej(r.error);
+}); }
+async function idbPut(id,data){ const db=await idb(); return new Promise((res,rej)=>{ const t=db.transaction('pieces','readwrite'); t.objectStore('pieces').put(data,id); t.oncomplete=res; t.onerror=()=>rej(t.error); }); }
+async function idbGet(id){ const db=await idb(); return new Promise((res)=>{ const t=db.transaction('pieces','readonly'); const q=t.objectStore('pieces').get(id); q.onsuccess=()=>res(q.result); q.onerror=()=>res(null); }); }
+async function idbDel(id){ const db=await idb(); return new Promise((res)=>{ const t=db.transaction('pieces','readwrite'); t.objectStore('pieces').delete(id); t.oncomplete=res; t.onerror=res; }); }
+
+/* ============================================================
+   SUPABASE — mode CLOUD multi-postes temps réel
+   (inactif si assets/supabase-config.js est vide -> mode local)
+   ============================================================ */
+let SB=null, CLOUD=false, _suspendCloud=false, _kmCol=true, _fuelCol=true, _logoCol=true;
+function cloudReady(){ return !!(window.SUPABASE_URL && String(window.SUPABASE_URL).trim() && window.SUPABASE_ANON_KEY && String(window.SUPABASE_ANON_KEY).trim() && window.supabase && window.supabase.createClient); }
+function initSupabase(){ if(SB) return true; if(!cloudReady()) return false;
+  try{ SB=window.supabase.createClient(String(window.SUPABASE_URL).trim(), String(window.SUPABASE_ANON_KEY).trim(), {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}}); CLOUD=true; return true; }
+  catch(e){ console.error('Supabase init',e); return false; }
+}
+function opToRow(o){ const row={
+  id:o.id, num:o.num, type:o.type, montant:Number(o.montant)||0, categorie_nom:o.categorieNom||null,
+  date_decaissement:o.dateDecaissement||null, date_facture:(o.dateFacture&&o.dateFacture!=='N/A')?o.dateFacture:null,
+  num_facture:o.numFacture||null, beneficiaire:o.beneficiaire||null, description:o.description||null,
+  motif_sans_facture:o.motifSansFacture||null, commentaire:o.commentaire||null, a_piece:!!o.aPiece,
+  piece_name:o.pieceName||null, piece_path:o.piecePath||null, statut_justificatif:o.statutJustificatif||null,
+  saisi_par:o.saisiPar||null, created_at:o.createdAt||null, updated_at:o.updatedAt||null, updated_by:o.updatedBy||null };
+  if(_kmCol) row.kilometrage=(o.kilometrage!=null?Number(o.kilometrage):null);   // envoyé seulement si la colonne existe
+  return row; }
+function opFromRow(r){ return {
+  id:r.id, num:r.num, type:r.type, montant:Number(r.montant)||0, categorieNom:r.categorie_nom||'',
+  dateDecaissement:r.date_decaissement||'', dateFacture:r.date_facture||'', numFacture:r.num_facture||'',
+  beneficiaire:r.beneficiaire||'', description:r.description||'', motifSansFacture:r.motif_sans_facture||'',
+  commentaire:r.commentaire||'', kilometrage:(r.kilometrage!=null?Number(r.kilometrage):null), aPiece:!!r.a_piece, pieceName:r.piece_name||null, piecePath:r.piece_path||null,
+  statutJustificatif:r.statut_justificatif||'', saisiPar:r.saisi_par||'', createdAt:r.created_at||'', updatedAt:r.updated_at||'', updatedBy:r.updated_by||'' }; }
+
+async function cloudLoadAll(){
+  try{ const probe=await SB.from('operations').select('kilometrage').limit(1); _kmCol = !probe.error; }catch(e){ _kmCol=false; }
+  try{ const probeF=await SB.from('settings').select('fuel_price').limit(1); _fuelCol = !probeF.error; }catch(e){ _fuelCol=false; }
+  try{ const probeL=await SB.from('settings').select('logo').limit(1); _logoCol = !probeL.error; }catch(e){ _logoCol=false; }
+  const [cats,ops,pers,setts,profs]=await Promise.all([
+    SB.from('categories').select('*'),
+    SB.from('operations').select('*'),
+    SB.from('periods').select('*'),
+    SB.from('settings').select('*').eq('id',1).maybeSingle(),
+    SB.from('profiles').select('*')
+  ]);
+  if(cats.data) DB.cats=cats.data.map(c=>({id:c.id,nom:c.nom,actif:c.actif}));
+  if(ops.data) DB.ops=ops.data.map(opFromRow);
+  if(pers.data) DB.periods=pers.data.map(p=>({mois:p.mois,cloturee:p.cloturee}));
+  if(setts.data) DB.settings={soldeInitial:Number(setts.data.solde_initial)||0, responsable:setts.data.responsable||'', devise:setts.data.devise||'FCFA', fuelPrice:(setts.data.fuel_price!=null?Number(setts.data.fuel_price):FUEL_PRICE_FCFA), logo:(setts.data.logo||null)};
+  if(profs.data) DB.users=profs.data.map(p=>({id:p.id,nom:p.nom||p.email,login:p.email||'',role:p.role}));
+  save(LS.cats,DB.cats); save(LS.ops,DB.ops); save(LS.periods,DB.periods); save(LS.settings,DB.settings);
+}
+async function cloudUpsert(table,row){ if(!CLOUD) return; const {error}=await SB.from(table).upsert(row); if(error){ console.error(error); toast(t('cloud_sync_err',error.message),'err',4000); } }
+function cloudSaveOp(o){ if(CLOUD&&!_suspendCloud) cloudUpsert('operations',opToRow(o)); }
+function cloudDeleteOp(id){ if(CLOUD&&!_suspendCloud) SB.from('operations').delete().eq('id',id).then(({error})=>{ if(error) toast(t('cloud_sync_err',error.message),'err',4000); }); }
+function cloudSaveCat(c){ if(CLOUD&&!_suspendCloud) cloudUpsert('categories',{id:c.id,nom:c.nom,actif:c.actif}); }
+function cloudSavePeriod(p){ if(CLOUD&&!_suspendCloud) cloudUpsert('periods',{mois:p.mois,cloturee:p.cloturee}); }
+function cloudSaveSettings(){ if(!(CLOUD&&!_suspendCloud)) return; const upd={solde_initial:Number(DB.settings.soldeInitial)||0,responsable:DB.settings.responsable||null,devise:DB.settings.devise||'FCFA'}; if(_fuelCol) upd.fuel_price=getFuelPrice(); if(_logoCol) upd.logo=DB.settings.logo||null; SB.from('settings').update(upd).eq('id',1).then(({error})=>{ if(error) toast(t('cloud_sync_err',error.message),'err',4000); }); }
+async function cloudReplaceAll(){ if(!CLOUD) return;
+  await SB.from('operations').delete().not('id','is',null);
+  await SB.from('periods').delete().not('mois','is',null);
+  if(DB.ops.length){ const {error}=await SB.from('operations').insert(DB.ops.map(opToRow)); if(error) toast(t('cloud_sync_err',error.message),'err',4000); }
+  if(DB.periods.length){ await SB.from('periods').insert(DB.periods.map(p=>({mois:p.mois,cloturee:p.cloturee}))); }
+  for(const c of DB.cats){ await cloudUpsert('categories',{id:c.id,nom:c.nom,actif:c.actif}); }
+  cloudSaveSettings();
+}
+async function cloudInsertOps(ops){ if(!CLOUD||!ops.length) return; const {error}=await SB.from('operations').insert(ops.map(opToRow)); if(error) toast(t('cloud_sync_err',error.message),'err',4000); }
+
+let _rtChan=null, _rtTimer=null;
+function cloudSubscribe(){ if(!CLOUD||_rtChan) return;
+  _rtChan=SB.channel('ntb-caisse')
+    .on('postgres_changes',{event:'*',schema:'public',table:'operations'},cloudScheduleReload)
+    .on('postgres_changes',{event:'*',schema:'public',table:'categories'},cloudScheduleReload)
+    .on('postgres_changes',{event:'*',schema:'public',table:'periods'},cloudScheduleReload)
+    .on('postgres_changes',{event:'*',schema:'public',table:'settings'},cloudScheduleReload)
+    .subscribe();
+}
+function cloudScheduleReload(){ clearTimeout(_rtTimer); _rtTimer=setTimeout(async()=>{ try{ await cloudLoadAll(); refreshAll(); if(document.getElementById('app').style.display!=='none') showSection(currentSection); }catch(e){ console.error(e); } },500); }
+
+async function cloudUploadPiece(opId,file,dataUrl){
+  let blob; if(dataUrl){ const res=await fetch(dataUrl); blob=await res.blob(); } else { blob=file; }
+  const ext=(file.type==='application/pdf')?'pdf':'jpg';
+  const path=opId+'.'+ext;
+  const {error}=await SB.storage.from('pieces').upload(path, blob, {upsert:true, contentType:file.type||'image/jpeg'});
+  if(error){ toast(t('cloud_sync_err',error.message),'err',4000); return null; }
+  return path;
+}
+async function cloudPieceUrl(path){ try{ const {data,error}=await SB.storage.from('pieces').createSignedUrl(path,3600); if(error) return null; return data.signedUrl; }catch(e){ return null; } }
+function cloudDeletePiece(path){ if(CLOUD&&path) SB.storage.from('pieces').remove([path]).catch(()=>{}); }
+
+async function cloudSession(){ try{ const {data:{session}}=await SB.auth.getSession(); if(!session) return null;
+  const {data:prof}=await SB.from('profiles').select('*').eq('id',session.user.id).maybeSingle();
+  return { userId:session.user.id, login:session.user.email, nom:(prof&&prof.nom)||session.user.email, role:(prof&&prof.role)||'caissier' };
+}catch(e){ return null; } }
+async function cloudLogin(email,pass){
+  const errEl=document.getElementById('login-error'); errEl.textContent='';
+  const {error}=await SB.auth.signInWithPassword({email:String(email).trim(),password:pass});
+  if(error){ errEl.textContent=t('login_err'); return; }
+  DB.session=await cloudSession();
+  save(LS.session,DB.session);
+  document.getElementById('login-pass').value='';
+  try{ await cloudLoadAll(); }catch(e){ console.error(e); }
+  cloudSubscribe(); enterApp();
+}
+
+/* ---------- Utils ---------- */
+let _idc = Date.now();
+function uid(){ return 'id'+(_idc++)+Math.random().toString(36).slice(2,6); }
+function fmtFCFA(n){ n=Math.round(Number(n)||0); const s=Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,' '); return (n<0?'-':'')+s+' FCFA'; }
+function fmtNum(n){ n=Math.round(Number(n)||0); return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g,' '); }
+function parseAmount(v){ return Number(String(v==null?'':v).replace(/[^\d]/g,''))||0; }
+function groupDigits(v){ const d=String(v==null?'':v).replace(/[^\d]/g,''); return d? d.replace(/\B(?=(\d{3})+(?!\d))/g,' ') : ''; }
+function onMontantInput(){ const el=document.getElementById('op-montant'); el.value=groupDigits(el.value); updateSoldePreview(); }
+function onKmInput(){ const el=document.getElementById('op-km'); el.value=groupDigits(el.value); }
+function todayISO(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function fmtDate(iso){ if(!iso||iso==='N/A') return 'N/A'; const p=String(iso).split('-'); if(p.length!==3) return iso; return p[2]+'/'+p[1]+'/'+p[0]; }
+function moisKey(iso){ if(!iso||iso==='N/A') return ''; const p=String(iso).split('-'); return p.length>=2? p[0]+'-'+p[1] : ''; }
+function moisLabel(key){ if(!key) return '—'; const p=key.split('-'); return monthsArr()[parseInt(p[1],10)-1]+' '+p[0]; }
+function excelSerialToISO(serial){
+  if(serial==null||serial==='') return '';
+  if(serial instanceof Date && !isNaN(serial)){ return serial.getUTCFullYear()+'-'+String(serial.getUTCMonth()+1).padStart(2,'0')+'-'+String(serial.getUTCDate()).padStart(2,'0'); }
+  if(typeof serial==='object' && serial.result!=null){ return excelSerialToISO(serial.result); }
+  if(typeof serial==='string'){ const s=serial.trim(); if(s===''||/^n\/?a$/i.test(s)) return '';
+    if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/); if(m){ let y=m[3]; if(y.length===2) y='20'+y; return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'); }
+    const num=Number(s); if(!isNaN(num)&&num>1000) serial=num; else return '';
+  }
+  if(typeof serial==='number'){ const d=new Date(Math.round((serial-25569)*86400*1000)); if(isNaN(d)) return ''; return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0'); }
+  return '';
+}
+function toast(msg,type='ok',ms=2600){ const w=document.getElementById('toast-wrap'); const t=document.createElement('div'); t.className='toast '+type; t.innerHTML=(type==='ok'?'✓':type==='err'?'✕':'⚠')+' <span>'+msg+'</span>'; w.appendChild(t); setTimeout(()=>{ t.style.opacity='0'; t.style.transition='.3s'; setTimeout(()=>t.remove(),300); },ms); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function isEntryCat(catName){ return ENTRY_CATEGORIES.some(c=>String(catName||'').toLowerCase().includes(c.toLowerCase())); }
+
+/* ---------- Contrôle des factures en double ---------- */
+function invNorm(s){ s=String(s==null?'':s).trim(); if(!s) return ''; const low=s.toLowerCase();
+  if(/^n\/?a$/i.test(s) || low.includes('pending') || low.includes('sirat')) return '';  // valeurs ignorées pour les doublons
+  return low.replace(/\s+/g,''); }
+function findDuplicateInvoice(numFacture, excludeId){ const k=invNorm(numFacture); if(!k) return null; return DB.ops.find(o=>o.id!==excludeId && invNorm(o.numFacture)===k) || null; }
+function duplicateInvoiceIds(){ const map={}; DB.ops.forEach(o=>{ const k=invNorm(o.numFacture); if(!k) return; (map[k]=map[k]||[]).push(o); }); const ids=new Set(); Object.keys(map).forEach(k=>{ if(map[k].length>1) map[k].forEach(o=>ids.add(o.id)); }); return ids; }
+function duplicateInvoiceStats(){ const map={}; DB.ops.forEach(o=>{ const k=invNorm(o.numFacture); if(!k) return; (map[k]=map[k]||[]).push(o); }); let groups=0, total=0, montant=0; Object.keys(map).forEach(k=>{ if(map[k].length>1){ groups++; total+=map[k].length; map[k].forEach(o=>{ if(o.type==='sortie') montant+=Number(o.montant)||0; }); } }); return {groups,total,montant}; }
+function isDuplicateInvoice(op, dupSet){ dupSet=dupSet||duplicateInvoiceIds(); return dupSet.has(op.id); }
+
+/* ---------- Statut justificatif ---------- */
+function computeStatut(op){
+  if(op.type==='entree' || isEntryCat(op.categorieNom)) return 'Conforme';
+  const hasFact = op.numFacture && op.numFacture!=='N/A' && String(op.numFacture).trim()!=='';
+  if(hasFact) return 'Conforme';
+  if(op.aPiece) return 'Numéro de facture manquant';
+  return 'Pièce justificative manquante';
+}
+function isMissingJust(op){ return op.type==='sortie' && computeStatut(op)!=='Conforme'; }
+function statutBadge(st){
+  if(st==='Conforme') return '<span class="badge conforme">'+t('st_conforme')+'</span>';
+  if(st==='Numéro de facture manquant') return '<span class="badge no-fact">'+t('st_nofact')+'</span>';
+  return '<span class="badge no-piece">'+t('st_nopiece')+'</span>';
+}
+function statutFull(st){
+  if(st==='Conforme') return t('st_full_conforme');
+  if(st==='Numéro de facture manquant') return t('st_full_nofact');
+  return t('st_full_nopiece');
+}
+
+/* ---------- Running balance (ordre du ledger = num) ---------- */
+function opsSorted(){ return DB.ops.slice().sort((a,b)=> (a.num-b.num) || (a.createdAt<b.createdAt?-1:1) ); }
+function computeBalances(){
+  const sorted=opsSorted(); let bal=Number(DB.settings.soldeInitial)||0; const map={};
+  sorted.forEach(op=>{ bal += (op.type==='entree'?1:-1)*(Number(op.montant)||0); map[op.id]=bal; });
+  return {map,final:bal,sorted};
+}
+function balanceBefore(mois){
+  // solde au début d'un mois = solde après la dernière op d'un mois antérieur
+  const {sorted,map}=computeBalances(); let last=Number(DB.settings.soldeInitial)||0;
+  for(const op of sorted){ if(moisKey(op.dateDecaissement) < mois) last=map[op.id]; else break; }
+  return last;
+}
+function nextNum(){ return DB.ops.length? Math.max(...DB.ops.map(o=>o.num))+1 : 0; }
+
+/* ============================================================
+   AUTH
+   ============================================================ */
+function currentUser(){ return DB.session; }
+function isAdmin(){ return DB.session && DB.session.role==='admin'; }
+document.getElementById('login-form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const u=document.getElementById('login-user').value.trim();
+  const p=document.getElementById('login-pass').value;
+  if(CLOUD){ cloudLogin(u,p); return; }
+  const user=DB.users.find(x=>x.login.toLowerCase()===u.toLowerCase() && x.pass===p);
+  if(!user){ document.getElementById('login-error').textContent=t('login_err'); return; }
+  DB.session={ userId:user.id, login:user.login, nom:user.nom, role:user.role };
+  save(LS.session,DB.session);
+  document.getElementById('login-error').textContent='';
+  document.getElementById('login-pass').value='';
+  enterApp();
+});
+function logout(){ if(CLOUD&&SB){ try{ SB.auth.signOut(); }catch(e){} } localStorage.removeItem(LS.session); DB.session=null; document.getElementById('app').style.display='none'; document.getElementById('login-screen').style.display='flex'; }
+function enterApp(){
+  document.getElementById('login-screen').style.display='none';
+  document.getElementById('app').style.display='';
+  document.getElementById('user-name').textContent=DB.session.nom;
+  const rl=document.getElementById('user-role'); rl.textContent=DB.session.role==='admin'?t('role_admin'):t('role_caissier'); rl.className='role'+(DB.session.role==='caissier'?' caissier':'');
+  document.getElementById('cloud-badge').style.display = CLOUD ? '' : 'none';
+  applyLogo();
+  restoreSidebarState();
+  applyRoleVisibility(); applyI18n(); buildTabs(); refreshAll(); showSection('dashboard');
+}
+function applyRoleVisibility(){
+  const admin=isAdmin();
+  document.querySelectorAll('[data-admin]').forEach(el=>el.classList.toggle('hide-role',!admin));
+  document.getElementById('period-admin-only').style.display=admin?'':'none';
+  document.getElementById('card-users').style.display=admin?'':'none';
+  document.getElementById('cat-add-row').style.display=admin?'':'none';
+}
+
+/* ============================================================
+   NAV
+   ============================================================ */
+const TABS=[
+  {id:'dashboard',key:'nav_dashboard',ic:'📊'},
+  {id:'new',key:'nav_new',ic:'➕'},
+  {id:'registre',key:'nav_registre',ic:'📋'},
+  {id:'rapports',key:'nav_rapports',ic:'⤓'},
+  {id:'periodes',key:'nav_periodes',ic:'🗓️'},
+  {id:'settings',key:'nav_settings',ic:'⚙️'}
+];
+function buildTabs(){
+  const nav=document.getElementById('tabs'); nav.innerHTML='';
+  TABS.forEach(tb=>{
+    const b=document.createElement('button'); b.id='tab-'+tb.id; b.onclick=()=>showSection(tb.id);
+    b.innerHTML='<span class="ic">'+tb.ic+'</span>'+t(tb.key)+(tb.id==='registre'?'<span class="pill-count" id="tab-missing-count" style="display:none;"></span>':'');
+    nav.appendChild(b);
+  });
+  updateMissingBadge();
+}
+let currentSection='dashboard';
+function showSection(id){
+  currentSection=id;
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.getElementById('sec-'+id).classList.add('active');
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.remove('active'));
+  const tb=document.getElementById('tab-'+id); if(tb) tb.classList.add('active');
+  const tabDef=TABS.find(x=>x.id===id); const mt=document.getElementById('mtopbar-title'); if(mt&&tabDef) mt.textContent=t(tabDef.key);
+  closeSidebar();
+  if(id==='dashboard') renderDashboard();
+  if(id==='registre') renderRegistre();
+  if(id==='new') { populateOpForm(); }
+  if(id==='rapports') renderRapports();
+  if(id==='periodes') renderPeriodes();
+  if(id==='settings') renderSettings();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+/* ============================================================
+   REFRESH (listes déroulantes globales)
+   ============================================================ */
+function refreshAll(){
+  populateCategorySelects(); populateFilterSelects(); populateOpForm();
+  renderDashboard(); updateMissingBadge();
+}
+function activeCats(){ return DB.cats.filter(c=>c.actif); }
+function populateCategorySelects(){
+  const sel=document.getElementById('op-cat'); const cur=sel.value;
+  sel.innerHTML=activeCats().map(c=>'<option value="'+esc(c.nom)+'">'+esc(c.nom)+'</option>').join('');
+  if(cur) sel.value=cur;
+}
+function uniqueBenef(){ return [...new Set(DB.ops.map(o=>o.beneficiaire).filter(Boolean))].sort(); }
+function uniqueMonths(){ return [...new Set(DB.ops.map(o=>moisKey(o.dateDecaissement)).filter(Boolean))].sort().reverse(); }
+function populateFilterSelects(){
+  const months=uniqueMonths(), cats=activeCats(), benef=uniqueBenef();
+  const monthOpts='<option value="">'+t('all_months')+'</option>'+months.map(m=>'<option value="'+m+'">'+moisLabel(m)+'</option>').join('');
+  const monthOptsP='<option value="">'+t('all_periods')+'</option>'+months.map(m=>'<option value="'+m+'">'+moisLabel(m)+'</option>').join('');
+  const catOpts='<option value="">'+t('all_cats')+'</option>'+cats.map(c=>'<option value="'+esc(c.nom)+'">'+esc(c.nom)+'</option>').join('');
+  const benefOpts='<option value="">'+t('all_benef')+'</option>'+benef.map(b=>'<option value="'+esc(b)+'">'+esc(b)+'</option>').join('');
+  setSel('dash-mois',monthOptsP); setSel('dash-cat',catOpts); setSel('dash-benef',benefOpts);
+  setSel('reg-mois',monthOpts); setSel('reg-cat',catOpts); setSel('reg-benef',benefOpts);
+  setSel('rap-mois','<option value="">'+t('all_ops')+'</option>'+months.map(m=>'<option value="'+m+'">'+moisLabel(m)+'</option>').join(''));
+  document.getElementById('benef-list').innerHTML=benef.map(b=>'<option value="'+esc(b)+'">').join('');
+  ['dash-mois','dash-cat','dash-benef','reg-mois','reg-cat','reg-benef','rap-mois'].forEach(bindOnce);
+}
+function setSel(id,html){ const el=document.getElementById(id); if(!el) return; const cur=el.value; el.innerHTML=html; if([...el.options].some(o=>o.value===cur)) el.value=cur; }
+function bindOnce(id){ const el=document.getElementById(id); if(el&&!el._bound){ el._bound=true; if(id.startsWith('dash')) el.addEventListener('change',renderDashboard); } }
+
+/* ============================================================
+   DASHBOARD
+   ============================================================ */
+let chartTrend=null, chartCat=null;
+function dashFilteredOps(){
+  const m=val('dash-mois'),c=val('dash-cat'),b=val('dash-benef'),t=val('dash-type');
+  return DB.ops.filter(o=>{
+    if(m && moisKey(o.dateDecaissement)!==m) return false;
+    if(c && o.categorieNom!==c) return false;
+    if(b && o.beneficiaire!==b) return false;
+    if(t && o.type!==t) return false;
+    return true;
+  });
+}
+function val(id){ const e=document.getElementById(id); return e?e.value:''; }
+function resetDashFilters(){ ['dash-mois','dash-cat','dash-benef','dash-type'].forEach(id=>{const e=document.getElementById(id); if(e)e.value='';}); renderDashboard(); }
+function renderDashboard(){
+  const {map,final}=computeBalances();
+  const ops=dashFilteredOps();
+  const selMonth=val('dash-mois');
+  const totIn=ops.filter(o=>o.type==='entree').reduce((s,o)=>s+Number(o.montant),0);
+  const totOut=ops.filter(o=>o.type==='sortie').reduce((s,o)=>s+Number(o.montant),0);
+  const missing=ops.filter(isMissingJust);
+  const missingTot=missing.reduce((s,o)=>s+Number(o.montant),0);
+  const today=todayISO();
+  const todayOut=DB.ops.filter(o=>o.type==='sortie'&&o.dateDecaissement===today).reduce((s,o)=>s+Number(o.montant),0);
+  const curMonth=selMonth||moisKey(today);
+  const monthOut=DB.ops.filter(o=>o.type==='sortie'&&moisKey(o.dateDecaissement)===curMonth).reduce((s,o)=>s+Number(o.montant),0);
+
+  document.getElementById('k-solde').innerHTML=fmtNum(final)+' <span class="cur">FCFA</span>';
+  document.getElementById('k-solde-sub').textContent=t('k_solde_sub');
+  const ouv= selMonth? balanceBefore(selMonth) : (Number(DB.settings.soldeInitial)||0);
+  document.getElementById('k-ouverture').innerHTML=fmtNum(ouv)+' <span class="cur">FCFA</span>';
+  document.getElementById('k-count').textContent=ops.length;
+  document.getElementById('k-count-sub').textContent=t('count_sub',ops.filter(o=>o.type==='entree').length,ops.filter(o=>o.type==='sortie').length);
+  document.getElementById('k-missing').textContent=missing.length;
+  document.getElementById('k-missing-sub').textContent=t('missing_sub',fmtFCFA(missingTot));
+  document.getElementById('k-in').innerHTML=fmtNum(totIn)+' <span class="cur">FCFA</span>';
+  document.getElementById('k-out').innerHTML=fmtNum(totOut)+' <span class="cur">FCFA</span>';
+  document.getElementById('k-today').innerHTML=fmtNum(todayOut)+' <span class="cur">FCFA</span>';
+  document.getElementById('k-today-sub').textContent=fmtDate(today);
+  document.getElementById('k-month').innerHTML=fmtNum(monthOut)+' <span class="cur">FCFA</span>';
+  document.getElementById('k-month-sub').textContent=moisLabel(curMonth);
+
+  const alert=document.getElementById('dash-alert');
+  let alertHtml='';
+  if(missing.length){ alertHtml+='<div class="alert-box warn">'+t('alert_missing',missing.length,fmtFCFA(missingTot))+'</div>'; }
+  const dup=duplicateInvoiceStats();
+  if(dup.groups){ alertHtml+='<div class="alert-box danger">🧾 '+t('alert_dup',dup.groups,dup.total)+' <button class="link-btn" onclick="showDuplicatesInRegistre()">'+t('see_registre')+'</button></div>'; }
+  if(final<0){ alertHtml='<div class="alert-box danger">'+t('alert_neg',fmtFCFA(final))+'</div>'+alertHtml; }
+  alert.innerHTML=alertHtml;
+
+  renderTrendChart(ops); renderCatChart(ops); renderRecent(map); renderTopCat(ops); renderFuelAnalysis();
+  updateMissingBadge();
+}
+function renderFuelAnalysis(){
+  const el=document.getElementById('dash-fuel'); if(!el) return;
+  const price=getFuelPrice();
+  // Analyse sur TOUT l'historique carburant (nécessaire à la continuité du kilométrage)
+  const fuel=DB.ops.filter(o=>o.type==='sortie' && isFuelCat(o.categorieNom));
+  if(!fuel.length){ el.innerHTML='<div class="empty">'+t('fuel_none')+'</div>'; return; }
+  const byVeh={};
+  fuel.forEach(o=>{ const k=o.beneficiaire||'—'; (byVeh[k]=byVeh[k]||[]).push(o); });
+  let totLiters=0, totCost=0;
+  const data=Object.keys(byVeh).sort().map(veh=>{
+    const arr=byVeh[veh];
+    const cost=arr.reduce((s,o)=>s+Number(o.montant),0);
+    const liters=cost/price; totLiters+=liters; totCost+=cost;
+    // relevés de kilométrage triés (ordre du compteur)
+    const kmReads=arr.filter(o=>Number(o.kilometrage)>0).sort((a,b)=>Number(a.kilometrage)-Number(b.kilometrage));
+    let distance=null, conso=null, costKm=null;
+    if(kmReads.length>=2){
+      distance=Number(kmReads[kmReads.length-1].kilometrage)-Number(kmReads[0].kilometrage);
+      if(distance>0){
+        const costUsed=kmReads.slice(1).reduce((s,o)=>s+Number(o.montant),0); // méthode plein-à-plein
+        conso=(costUsed/price)/distance*100; costKm=costUsed/distance;
+      }
+    }
+    return {veh,fills:arr.length,liters,cost,distance,conso,costKm,kmCount:kmReads.length};
+  });
+  const maxConso=Math.max(1,...data.map(d=>d.conso||0));
+  const rows=data.map(d=>{
+    const bar=d.conso!=null?'<div style="height:6px;background:rgba(31,107,43,.08);border-radius:6px;overflow:hidden;margin-top:5px;"><div style="height:100%;width:'+Math.round(d.conso/maxConso*100)+'%;background:linear-gradient(90deg,var(--green-light),var(--exit));"></div></div>':'';
+    return '<tr><td style="font-weight:600;">'+esc(d.veh)+'</td>'+
+      '<td style="text-align:center;">'+d.fills+'</td>'+
+      '<td class="amount">'+d.liters.toFixed(1)+' L</td>'+
+      '<td class="amount exit">'+fmtNum(d.cost)+'</td>'+
+      '<td class="amount">'+(d.distance!=null?fmtNum(d.distance)+' km':'<span class="cap">—</span>')+'</td>'+
+      '<td class="amount">'+(d.costKm!=null?fmtNum(Math.round(d.costKm))+'/km':'<span class="cap">—</span>')+'</td>'+
+      '<td style="min-width:130px;text-align:right;">'+(d.conso!=null?'<b>'+d.conso.toFixed(1)+' L/100km</b>'+bar:'<span class="cap">'+t('fuel_need_km')+'</span>')+'</td></tr>';
+  }).join('');
+  el.innerHTML='<div class="alert-box info" style="margin-bottom:10px;">'+t('fuel_note',fmtNum(price),totLiters.toFixed(0),fmtFCFA(totCost))+'</div>'+
+    '<div class="table-scroll"><table><thead><tr><th>'+t('fuel_veh')+'</th><th style="text-align:center;">'+t('fuel_fills')+'</th><th style="text-align:right;">'+t('fuel_liters')+'</th><th style="text-align:right;">'+t('fuel_cost')+'</th><th style="text-align:right;">'+t('fuel_dist')+'</th><th style="text-align:right;">'+t('fuel_costkm')+'</th><th style="text-align:right;">'+t('fuel_conso')+'</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    '<p class="cap" style="margin-top:8px;">'+t('fuel_hint')+'</p>';
+}
+function renderRecent(map){
+  const recent=opsSorted().slice(-6).reverse();
+  const el=document.getElementById('dash-recent');
+  if(!recent.length){ el.innerHTML='<div class="empty"><div class="big">🗒️</div>'+t('no_ops')+'</div>'; return; }
+  el.innerHTML=recent.map(o=>{
+    const miss=isMissingJust(o);
+    return '<div class="recent-item"><div class="ri-ic '+(o.type==='entree'?'entry':'exit')+'">'+(o.type==='entree'?'⬆️':'⬇️')+'</div>'+
+      '<div class="ri-main"><div class="t">'+esc(o.description||o.beneficiaire)+(miss?' <span class="flag-missing">'+t('flag_missing')+'</span>':'')+'</div>'+
+      '<div class="s">'+esc(o.beneficiaire)+' · '+esc(o.categorieNom)+' · '+fmtDate(o.dateDecaissement)+'</div></div>'+
+      '<div class="ri-amt '+(o.type==='entree'?'entry':'exit')+'">'+(o.type==='entree'?'+':'−')+fmtNum(o.montant)+'</div></div>';
+  }).join('');
+}
+function renderTopCat(ops){
+  const map={}; ops.filter(o=>o.type==='sortie').forEach(o=>{ map[o.categorieNom]=(map[o.categorieNom]||0)+Number(o.montant); });
+  const arr=Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  const el=document.getElementById('dash-topcat');
+  if(!arr.length){ el.innerHTML='<div class="empty">'+t('no_exits_period')+'</div>'; return; }
+  const max=arr[0][1];
+  el.innerHTML=arr.map(([k,v])=>'<div style="margin-bottom:11px;"><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;"><span style="font-weight:600;">'+esc(k)+'</span><span style="font-weight:700;color:var(--exit);">'+fmtFCFA(v)+'</span></div><div style="height:8px;background:rgba(31,107,43,.08);border-radius:6px;overflow:hidden;"><div style="height:100%;width:'+(max?Math.round(v/max*100):0)+'%;background:linear-gradient(90deg,var(--green-light),var(--green-dark));"></div></div></div>').join('');
+}
+function renderTrendChart(ops){
+  if(typeof Chart==='undefined') return;
+  const byMonth={};
+  ops.forEach(o=>{ const k=moisKey(o.dateDecaissement); if(!k) return; if(!byMonth[k])byMonth[k]={in:0,out:0}; byMonth[k][o.type==='entree'?'in':'out']+=Number(o.montant); });
+  const keys=Object.keys(byMonth).sort();
+  const labels=keys.map(k=>moisLabel(k));
+  const dIn=keys.map(k=>byMonth[k].in), dOut=keys.map(k=>byMonth[k].out);
+  if(chartTrend) chartTrend.destroy();
+  chartTrend=new Chart(document.getElementById('chart-trend'),{type:'bar',
+    data:{labels,datasets:[
+      {label:t('entries'),data:dIn,backgroundColor:'rgba(47,143,62,.75)',borderRadius:6},
+      {label:t('exits'),data:dOut,backgroundColor:'rgba(192,57,43,.75)',borderRadius:6}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:12,font:{size:11}}},
+      tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmtFCFA(c.raw)}}},
+      scales:{y:{ticks:{callback:v=>fmtNum(v),font:{size:10}},grid:{color:'rgba(31,107,43,.06)'}},x:{ticks:{font:{size:10}},grid:{display:false}}}}});
+}
+function renderCatChart(ops){
+  if(typeof Chart==='undefined') return;
+  const map={}; ops.filter(o=>o.type==='sortie').forEach(o=>{ map[o.categorieNom]=(map[o.categorieNom]||0)+Number(o.montant); });
+  const entries=Object.entries(map).sort((a,b)=>b[1]-a[1]);
+  const palette=['#2f8f3e','#8bc53f','#1f6b2b','#f4b740','#c0392b','#3b82f6','#8b5cf6','#14b8a6','#ec4899','#64748b','#e07a3a'];
+  if(chartCat) chartCat.destroy();
+  if(!entries.length){ const cv=document.getElementById('chart-cat'); const ctx=cv.getContext('2d'); ctx.clearRect(0,0,cv.width,cv.height); return; }
+  chartCat=new Chart(document.getElementById('chart-cat'),{type:'doughnut',
+    data:{labels:entries.map(e=>e[0]),datasets:[{data:entries.map(e=>e[1]),backgroundColor:palette,borderWidth:2,borderColor:'#fff'}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'58%',plugins:{legend:{position:'right',labels:{boxWidth:12,font:{size:11},padding:9}},
+      tooltip:{callbacks:{label:c=>c.label+': '+fmtFCFA(c.raw)}}}}});
+}
+function showMissingInRegistre(){ showSection('registre'); document.getElementById('reg-missing').checked=true; document.getElementById('reg-missing-chip').classList.add('on'); renderRegistre(); }
+function showDuplicatesInRegistre(){ showSection('registre'); document.getElementById('reg-dup').checked=true; document.getElementById('reg-dup-chip').classList.add('on'); renderRegistre(); }
+function updateMissingBadge(){
+  const n=DB.ops.filter(isMissingJust).length;
+  const el=document.getElementById('tab-missing-count'); if(el){ el.style.display=n?'':'none'; el.textContent=n; }
+}
+
+/* ============================================================
+   REGISTRE
+   ============================================================ */
+let regSort={key:'num',dir:1}, regPage=1; const REG_PER=15;
+document.querySelectorAll('#reg-table thead th[data-sort]').forEach(th=>{
+  th.addEventListener('click',()=>{ const k=th.dataset.sort; if(regSort.key===k)regSort.dir*=-1; else {regSort.key=k;regSort.dir=1;} regPage=1; renderRegistre(); });
+});
+function registreFiltered(){
+  const {map}=computeBalances();
+  const s=val('reg-search').toLowerCase(), m=val('reg-mois'), c=val('reg-cat'), b=val('reg-benef'), t=val('reg-type'), miss=document.getElementById('reg-missing').checked, dupOnly=document.getElementById('reg-dup').checked;
+  document.getElementById('reg-missing-chip').classList.toggle('on',miss);
+  document.getElementById('reg-dup-chip').classList.toggle('on',dupOnly);
+  const dupSet=duplicateInvoiceIds();
+  let rows=DB.ops.filter(o=>{
+    if(m&&moisKey(o.dateDecaissement)!==m) return false;
+    if(c&&o.categorieNom!==c) return false;
+    if(b&&o.beneficiaire!==b) return false;
+    if(t&&o.type!==t) return false;
+    if(miss&&!isMissingJust(o)) return false;
+    if(dupOnly&&!dupSet.has(o.id)) return false;
+    if(s){ const hay=(o.num+' '+o.beneficiaire+' '+o.description+' '+o.numFacture+' '+o.categorieNom).toLowerCase(); if(!hay.includes(s)) return false; }
+    return true;
+  });
+  rows.forEach(o=>o._solde=map[o.id]);
+  const k=regSort.key;
+  rows.sort((a,b2)=>{
+    let va,vb;
+    if(k==='entree'){ va=a.type==='entree'?a.montant:0; vb=b2.type==='entree'?b2.montant:0; }
+    else if(k==='sortie'){ va=a.type==='sortie'?a.montant:0; vb=b2.type==='sortie'?b2.montant:0; }
+    else { va=a[k]; vb=b2[k]; }
+    if(typeof va==='string'){ va=(va||'').toLowerCase(); vb=(vb||'').toLowerCase(); }
+    return (va<vb?-1:va>vb?1:0)*regSort.dir;
+  });
+  return rows;
+}
+function renderRegistre(){
+  const rows=registreFiltered();
+  const total=rows.length, pages=Math.max(1,Math.ceil(total/REG_PER));
+  if(regPage>pages) regPage=pages;
+  const slice=rows.slice((regPage-1)*REG_PER,regPage*REG_PER);
+  const body=document.getElementById('reg-body');
+  if(!slice.length){ body.innerHTML='<tr><td colspan="13"><div class="empty"><div class="big">🔍</div>'+t('no_match')+'</div></td></tr>'; document.getElementById('reg-pagination').innerHTML=''; return; }
+  const admin=isAdmin();
+  const dupSet=duplicateInvoiceIds();
+  body.innerHTML=slice.map(o=>{
+    const miss=isMissingJust(o), st=computeStatut(o), opening=(o.num===0), dup=dupSet.has(o.id);
+    return '<tr class="'+(miss?'missing-just':'')+(dup?' dup-inv':'')+(opening?' opening':'')+'">'+
+      '<td>'+o.num+'</td>'+
+      '<td>'+esc(moisLabel(moisKey(o.dateDecaissement)))+'</td>'+
+      '<td>'+fmtDate(o.dateFacture)+'</td>'+
+      '<td>'+fmtDate(o.dateDecaissement)+'</td>'+
+      '<td>'+(o.numFacture&&o.numFacture!=='N/A'?esc(o.numFacture)+(dup?' <span class="badge no-piece" style="font-size:9px;">'+t('badge_dup')+'</span>':''):'<span class="cap">N/A</span>')+'</td>'+
+      '<td>'+esc(o.beneficiaire)+'</td>'+
+      '<td>'+esc(o.description)+(miss?'<br><span class="flag-missing">'+t('badge_missing')+'</span>':'')+'</td>'+
+      '<td><span class="badge cat">'+esc(o.categorieNom)+'</span></td>'+
+      '<td class="amount entry">'+(o.type==='entree'?fmtNum(o.montant):'')+'</td>'+
+      '<td class="amount exit">'+(o.type==='sortie'?fmtNum(o.montant):'')+'</td>'+
+      '<td class="solde">'+fmtNum(o._solde)+'</td>'+
+      '<td>'+statutBadge(st)+'</td>'+
+      '<td style="white-space:nowrap;"><button class="link-btn" onclick="viewOp(\''+o.id+'\')">👁</button>'+
+        (canEdit(o)?'<button class="link-btn" onclick="editOp(\''+o.id+'\')">✏️</button>':'')+
+        (admin?'<button class="link-btn del" onclick="askDeleteOp(\''+o.id+'\')">🗑</button>':'')+'</td>'+
+    '</tr>';
+  }).join('');
+  // pagination
+  let pg=''; pg+='<button onclick="regGo('+(regPage-1)+')" '+(regPage<=1?'disabled':'')+'>‹</button>';
+  const win=2; for(let i=1;i<=pages;i++){ if(i===1||i===pages||(i>=regPage-win&&i<=regPage+win)){ pg+='<button class="'+(i===regPage?'active':'')+'" onclick="regGo('+i+')">'+i+'</button>'; } else if(i===regPage-win-1||i===regPage+win+1){ pg+='<span class="cap">…</span>'; } }
+  pg+='<button onclick="regGo('+(regPage+1)+')" '+(regPage>=pages?'disabled':'')+'>›</button>';
+  pg+='<span class="cap" style="margin-left:10px;">'+t('nb_ops',total)+'</span>';
+  document.getElementById('reg-pagination').innerHTML=pg;
+}
+function regGo(p){ regPage=p; renderRegistre(); }
+function canEdit(op){ if(isAdmin()) return true; // caissier: uniquement si période non clôturée
+  const per=DB.periods.find(x=>x.mois===moisKey(op.dateDecaissement)); return !(per&&per.cloturee); }
+
+/* ============================================================
+   OPERATION — détail / modal
+   ============================================================ */
+async function viewOp(id){
+  const o=DB.ops.find(x=>x.id===id); if(!o) return; const {map}=computeBalances();
+  document.getElementById('mop-title').textContent=t('op_no')+' '+o.num;
+  const st=computeStatut(o);
+  let pieceHtml='<span class="cap">'+t('none')+'</span>';
+  if(o.aPiece){ pieceHtml='<button class="link-btn" onclick="openPiece(\''+o.id+'\')">'+(o.pieceName?'📎 '+esc(o.pieceName):t('mop_seepiece'))+'</button>'; }
+  document.getElementById('mop-body').innerHTML=
+    '<dl class="kv">'+
+    '<dt>'+t('mop_type')+'</dt><dd>'+(o.type==='entree'?'<span class="badge entry">'+t('f_type_in')+'</span>':'<span class="badge exit">'+t('f_type_out')+'</span>')+'</dd>'+
+    '<dt>'+t('mop_montant')+'</dt><dd style="font-size:16px;color:'+(o.type==='entree'?'var(--entry)':'var(--exit)')+'">'+fmtFCFA(o.montant)+'</dd>'+
+    '<dt>'+t('mop_solde')+'</dt><dd>'+fmtFCFA(map[o.id])+'</dd>'+
+    '<dt>'+t('mop_mois')+'</dt><dd>'+esc(moisLabel(moisKey(o.dateDecaissement)))+'</dd>'+
+    '<dt>'+t('mop_datefact')+'</dt><dd>'+fmtDate(o.dateFacture)+'</dd>'+
+    '<dt>'+t('mop_datedec')+'</dt><dd>'+fmtDate(o.dateDecaissement)+'</dd>'+
+    '<dt>'+t('mop_numfact')+'</dt><dd>'+(o.numFacture&&o.numFacture!=='N/A'?esc(o.numFacture):'N/A')+'</dd>'+
+    '<dt>'+t('mop_benef')+'</dt><dd>'+esc(o.beneficiaire)+'</dd>'+
+    '<dt>'+t('mop_desc')+'</dt><dd>'+esc(o.description)+'</dd>'+
+    '<dt>'+t('mop_cat')+'</dt><dd>'+esc(o.categorieNom)+'</dd>'+
+    (o.kilometrage?'<dt>'+t('mop_km')+'</dt><dd>'+fmtNum(o.kilometrage)+' km · ~'+(o.montant/getFuelPrice()).toFixed(1)+' L</dd>':'')+
+    '<dt>'+t('mop_statut')+'</dt><dd>'+statutBadge(st)+'</dd>'+
+    (o.motifSansFacture?'<dt>'+t('mop_motif')+'</dt><dd>'+esc(o.motifSansFacture)+'</dd>':'')+
+    '<dt>'+t('mop_piece')+'</dt><dd>'+pieceHtml+'</dd>'+
+    (o.commentaire?'<dt>'+t('mop_comment')+'</dt><dd>'+esc(o.commentaire)+'</dd>':'')+
+    '<dt>'+t('mop_saisi')+'</dt><dd>'+esc(o.saisiPar)+'</dd>'+
+    (o.updatedBy?'<dt>'+t('mop_modif')+'</dt><dd>'+esc(o.updatedBy)+' · '+fmtDate((o.updatedAt||'').slice(0,10))+'</dd>':'')+
+    '</dl>';
+  const foot=document.getElementById('mop-foot'); foot.innerHTML='';
+  foot.innerHTML='<button class="btn secondary" onclick="printOp(\''+o.id+'\')">'+t('mop_print')+'</button>'+
+    (canEdit(o)?'<button class="btn" onclick="closeModal(\'modal-op\');editOp(\''+o.id+'\')">'+t('mop_edit')+'</button>':'')+
+    '<button class="btn ghost" onclick="closeModal(\'modal-op\')">'+t('close')+'</button>';
+  openModal('modal-op');
+}
+async function openPiece(id){
+  const o=DB.ops.find(x=>x.id===id);
+  let data=null;
+  if(CLOUD && o && o.piecePath){ data=await cloudPieceUrl(o.piecePath); }
+  else { data=await idbGet(id); }
+  if(!data){ toast(t('t_piece_notfound'),'err'); return; }
+  const w=window.open(); if(!w){ toast(t('t_allow_popup'),'warn'); return; }
+  const isPdf = String(data).startsWith('data:application/pdf') || /\.pdf(\?|$)/i.test(String(data));
+  if(isPdf) w.document.write('<iframe src="'+data+'" style="border:0;width:100%;height:100%;position:fixed;inset:0;"></iframe>');
+  else w.document.write('<img src="'+data+'" style="max-width:100%;">');
+}
+function printOp(id){
+  const o=DB.ops.find(x=>x.id===id); if(!o) return; const {map}=computeBalances();
+  const w=window.open('','_blank'); const st=computeStatut(o);
+  w.document.write('<html><head><title>'+t('op_no')+o.num+'</title><style>body{font-family:Arial;padding:30px;color:#222;}h2{color:#1f6b2b;}table{width:100%;border-collapse:collapse;margin-top:14px;}td{padding:8px;border-bottom:1px solid #ddd;font-size:14px;}td.k{color:#666;width:40%;font-weight:bold;}</style></head><body>'+
+    '<img src="'+getLogo()+'" style="height:44px;"><h2>'+t('print_receipt')+o.num+'</h2>'+
+    '<table>'+
+    '<tr><td class="k">'+t('mop_type')+'</td><td>'+(o.type==='entree'?t('entries'):t('exits'))+'</td></tr>'+
+    '<tr><td class="k">'+t('mop_montant')+'</td><td>'+fmtFCFA(o.montant)+'</td></tr>'+
+    '<tr><td class="k">'+t('mop_datedec')+'</td><td>'+fmtDate(o.dateDecaissement)+'</td></tr>'+
+    '<tr><td class="k">'+t('mop_datefact')+'</td><td>'+fmtDate(o.dateFacture)+'</td></tr>'+
+    '<tr><td class="k">'+t('mop_numfact')+'</td><td>'+(o.numFacture||'N/A')+'</td></tr>'+
+    '<tr><td class="k">'+t('mop_benef')+'</td><td>'+esc(o.beneficiaire)+'</td></tr>'+
+    '<tr><td class="k">'+t('mop_desc')+'</td><td>'+esc(o.description)+'</td></tr>'+
+    '<tr><td class="k">'+t('mop_cat')+'</td><td>'+esc(o.categorieNom)+'</td></tr>'+
+    '<tr><td class="k">'+t('mop_statut')+'</td><td>'+statutFull(st)+'</td></tr>'+
+    (o.motifSansFacture?'<tr><td class="k">'+t('mop_motif')+'</td><td>'+esc(o.motifSansFacture)+'</td></tr>':'')+
+    '<tr><td class="k">'+t('mop_solde')+'</td><td>'+fmtFCFA(map[o.id])+'</td></tr>'+
+    '<tr><td class="k">'+t('mop_saisi')+'</td><td>'+esc(o.saisiPar)+'</td></tr>'+
+    '</table><p style="margin-top:30px;font-size:12px;color:#888;">'+t('print_org')+'</p>'+
+    '<div style="margin-top:40px;display:flex;justify-content:space-between;font-size:13px;"><div>'+t('visa_caissier')+'<br><br>__________</div><div>'+t('visa_resp')+'<br><br>__________</div></div>'+
+    '</body></html>');
+  w.document.close(); setTimeout(()=>w.print(),300);
+}
+let _delId=null;
+function askDeleteOp(id){ const o=DB.ops.find(x=>x.id===id); if(!o) return;
+  document.getElementById('mconf-title').textContent=t('conf_del_op');
+  document.getElementById('mconf-text').innerHTML=t('conf_del_text',o.num,esc(o.description),fmtFCFA(o.montant));
+  const ok=document.getElementById('mconf-ok'); ok.textContent=t('confirm_btn'); ok.onclick=()=>{ deleteOp(id); closeModal('modal-confirm'); };
+  openModal('modal-confirm');
+}
+async function deleteOp(id){ const o=DB.ops.find(x=>x.id===id); if(CLOUD){ cloudDeleteOp(id); if(o&&o.piecePath) cloudDeletePiece(o.piecePath); } else { await idbDel(id); } DB.ops=DB.ops.filter(o=>o.id!==id); persist('ops'); refreshAll(); renderRegistre(); toast(t('t_op_deleted')); }
+
+/* ============================================================
+   FORMULAIRE OPERATION
+   ============================================================ */
+let editingPiece={changed:false,data:null,name:null,removed:false};
+function populateOpForm(){ populateCategorySelects(); if(!document.getElementById('op-date-dec').value && !document.getElementById('op-id').value){ document.getElementById('op-date-dec').value=todayISO(); } updateSoldePreview(); updateMotifVisibility(); }
+function opType(){ const r=document.querySelector('input[name="op-type"]:checked'); return r?r.value:'sortie'; }
+document.querySelectorAll('input[name="op-type"]').forEach(r=>r.addEventListener('change',()=>{ updateMotifVisibility(); updateSoldePreview(); }));
+function onNumFactChange(){ updateMotifVisibility(); updatePieceRequired(); updateStatusPreview(); }
+function onPieceChange(){ updateStatusPreview(); const f=document.getElementById('op-piece').files[0]; if(f){ document.getElementById('piece-hint').textContent=f.name+' ('+Math.round(f.size/1024)+' Ko)'; } }
+function pieceAvailable(){ // une pièce sera-t-elle présente à l'enregistrement ?
+  if(document.getElementById('op-piece').files.length>0) return true;
+  const editing=document.getElementById('op-id').value;
+  if(editing){ const old=DB.ops.find(o=>o.id===editing); if(old&&old.aPiece&&!editingPiece.removed) return true; }
+  return false;
+}
+function updatePieceRequired(){
+  const need = document.getElementById('op-numfact').value.trim()!=='';
+  const req=document.getElementById('piece-req'); if(req) req.style.display=need?'':'none';
+  const hint=document.getElementById('piece-hint');
+  // ne met à jour l'indice que s'il n'affiche pas déjà un fichier/pièce en cours
+  if(hint && !document.getElementById('op-piece').files.length && !pieceAvailable()){
+    hint.innerHTML = need ? '<span style="color:var(--danger);font-weight:600;">'+t('f_piece_required_hint')+'</span>' : t('f_piece_hint');
+  }
+}
+function onDateDecChange(){ updateSoldePreview(); }
+function updateMotifVisibility(){
+  const isSortie=opType()==='sortie'; const cat=document.getElementById('op-cat').value;
+  const numfact=document.getElementById('op-numfact').value.trim();
+  const need = isSortie && !isEntryCat(cat) && numfact==='';
+  document.getElementById('motif-field').style.display=need?'':'none';
+  // Champ kilométrage : uniquement pour les demandes de carburant (sortie)
+  document.getElementById('km-field').style.display=(isSortie && isFuelCat(cat))?'':'none';
+  updatePieceRequired();
+  updateStatusPreview();
+}
+document.getElementById('op-cat').addEventListener('change',updateMotifVisibility);
+function updateStatusPreview(){
+  const numfact=document.getElementById('op-numfact').value.trim();
+  const o={type:opType(),categorieNom:document.getElementById('op-cat').value,numFacture:numfact,aPiece:!!document.getElementById('op-piece').files.length||(editingPiece.data&&!editingPiece.removed)};
+  const st=computeStatut(o); const el=document.getElementById('op-status-preview');
+  let html=t('statut_prefix')+statutBadge(st);
+  if(numfact){ const dupe=findDuplicateInvoice(numfact, document.getElementById('op-id').value); if(dupe){ html+=' <span class="badge no-piece">⚠ '+t('dup_invoice_badge')+' N°'+dupe.num+'</span>'; } }
+  el.innerHTML=html;
+}
+function updateSoldePreview(){
+  const {final}=computeBalances(); const montant=parseAmount(document.getElementById('op-montant').value);
+  const editing=document.getElementById('op-id').value;
+  let base=final;
+  if(editing){ const old=DB.ops.find(o=>o.id===editing); if(old) base=final-(old.type==='entree'?1:-1)*Number(old.montant); }
+  const after= base + (opType()==='entree'?1:-1)*montant;
+  const el=document.getElementById('op-solde-preview'); el.textContent=fmtFCFA(after); el.classList.toggle('neg',after<0);
+  updateStatusPreview();
+}
+async function compressImage(file){
+  if(file.type==='application/pdf'){ return await fileToDataURL(file); }
+  const dataUrl=await fileToDataURL(file);
+  return await new Promise(res=>{ const img=new Image(); img.onload=()=>{ const max=1280; let{width:w,height:h}=img; if(w>max||h>max){ const r=Math.min(max/w,max/h); w=Math.round(w*r); h=Math.round(h*r); } const cv=document.createElement('canvas'); cv.width=w; cv.height=h; cv.getContext('2d').drawImage(img,0,0,w,h); res(cv.toDataURL('image/jpeg',0.72)); }; img.onerror=()=>res(dataUrl); img.src=dataUrl; });
+}
+function fileToDataURL(file){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(file); }); }
+
+document.getElementById('op-form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const alertEl=document.getElementById('op-form-alert'); alertEl.innerHTML='';
+  const type=opType();
+  const montant=parseAmount(document.getElementById('op-montant').value);
+  const cat=document.getElementById('op-cat').value;
+  const kmVal=parseAmount(document.getElementById('op-km').value);
+  const kilometrage=(type==='sortie' && isFuelCat(cat) && kmVal>0)? kmVal : null;
+  const dateDec=document.getElementById('op-date-dec').value;
+  const dateFact=document.getElementById('op-date-fact').value;
+  const numfact=document.getElementById('op-numfact').value.trim();
+  const benef=document.getElementById('op-benef').value.trim();
+  const desc=document.getElementById('op-desc').value.trim();
+  const motif=document.getElementById('op-motif').value;
+  const comment=document.getElementById('op-comment').value.trim();
+  const editing=document.getElementById('op-id').value;
+
+  // Contrôles
+  const errs=[];
+  if(!montant||montant<=0) errs.push(t('err_montant'));
+  if(!cat) errs.push(t('err_cat'));
+  if(!dateDec) errs.push(t('err_datedec'));
+  if(!benef) errs.push(t('err_benef'));
+  if(!desc) errs.push(t('err_desc'));
+  const needMotif = type==='sortie' && !isEntryCat(cat) && numfact==='';
+  if(needMotif && !motif) errs.push(t('err_motif'));
+  // Blocage des factures en double
+  if(numfact){ const dupe=findDuplicateInvoice(numfact, editing); if(dupe){ errs.push(t('err_dup_invoice', dupe.num, esc(dupe.beneficiaire))); } }
+  // Photo de la facture obligatoire dès qu'un n° de facture est renseigné
+  if(numfact && !pieceAvailable()) errs.push(t('err_piece_required'));
+  if(errs.length){ alertEl.innerHTML='<div class="alert-box danger">'+errs.map(e=>'• '+e).join('<br>')+'</div>'; return; }
+
+  // Alerte solde (sans bloquer)
+  const {final}=computeBalances(); let base=final;
+  if(editing){ const old=DB.ops.find(o=>o.id===editing); if(old) base=final-(old.type==='entree'?1:-1)*Number(old.montant); }
+  if(type==='sortie' && montant>base){ if(!confirm(t('c_overbalance',fmtFCFA(montant),fmtFCFA(base)))) return; }
+  if(needMotif){ toast(t('t_nofact_saved',motif),'warn',3200); }
+
+  // Pièce
+  let aPiece=false, pieceName=null, pieceData=null;
+  const file=document.getElementById('op-piece').files[0];
+  if(file){ pieceData=await compressImage(file); pieceName=file.name; aPiece=true; }
+  else if(editing){ const old=DB.ops.find(o=>o.id===editing); if(old&&old.aPiece&&!editingPiece.removed){ aPiece=true; pieceName=old.pieceName; } }
+
+  const now=new Date().toISOString();
+  if(editing){
+    const o=DB.ops.find(x=>x.id===editing);
+    const oldPiecePath=o.piecePath||null;
+    Object.assign(o,{type,montant,categorieNom:cat,dateDecaissement:dateDec,dateFacture:dateFact||'',numFacture:numfact||'',beneficiaire:benef,description:desc,motifSansFacture:needMotif?motif:'',commentaire:comment,kilometrage,aPiece,pieceName,moisLabel:moisLabel(moisKey(dateDec)),updatedAt:now,updatedBy:currentUser().nom});
+    if(CLOUD){ if(file){ o.piecePath=await cloudUploadPiece(o.id,file,pieceData); } else if(editingPiece.removed){ cloudDeletePiece(oldPiecePath); o.piecePath=null; } }
+    else { if(file){ await idbPut(o.id,pieceData); } else if(editingPiece.removed){ await idbDel(o.id); } }
+    o.statutJustificatif=computeStatut(o);
+    persist('ops'); cloudSaveOp(o); toast(t('t_op_edited',o.num));
+  } else {
+    const id=uid(); const num=nextNum();
+    const o={id,num,type,montant,categorieNom:cat,dateDecaissement:dateDec,dateFacture:dateFact||'',numFacture:numfact||'',beneficiaire:benef,description:desc,motifSansFacture:needMotif?motif:'',commentaire:comment,kilometrage,aPiece,pieceName,piecePath:null,moisLabel:moisLabel(moisKey(dateDec)),saisiPar:currentUser().nom,createdAt:now};
+    if(file){ if(CLOUD){ o.piecePath=await cloudUploadPiece(id,file,pieceData); } else { await idbPut(id,pieceData); } }
+    o.statutJustificatif=computeStatut(o);
+    DB.ops.push(o);
+    ensurePeriod(moisKey(dateDec));
+    persist('ops'); cloudSaveOp(o); toast(t('t_op_saved',num));
+  }
+  resetOpForm(); refreshAll(); showSection('registre');
+});
+function resetOpForm(){
+  document.getElementById('op-form').reset();
+  document.getElementById('op-id').value='';
+  document.querySelector('input[name="op-type"][value="sortie"]').checked=true;
+  document.getElementById('op-date-dec').value=todayISO();
+  document.getElementById('op-submit-btn').textContent=t('op_save');
+  document.getElementById('op-cancel-edit').style.display='none';
+  document.getElementById('op-form-alert').innerHTML='';
+  document.getElementById('piece-hint').textContent=t('f_piece_hint');
+  editingPiece={changed:false,data:null,name:null,removed:false};
+  populateCategorySelects(); updateMotifVisibility(); updateSoldePreview();
+}
+function cancelEdit(){ resetOpForm(); showSection('registre'); }
+function editOp(id){
+  const o=DB.ops.find(x=>x.id===id); if(!o) return;
+  if(!canEdit(o)){ toast(t('t_edit_denied'),'err'); return; }
+  showSection('new');
+  document.getElementById('op-id').value=o.id;
+  document.querySelector('input[name="op-type"][value="'+o.type+'"]').checked=true;
+  document.getElementById('op-montant').value=groupDigits(o.montant);
+  document.getElementById('op-km').value=o.kilometrage?groupDigits(o.kilometrage):'';
+  populateCategorySelects(); document.getElementById('op-cat').value=o.categorieNom;
+  document.getElementById('op-date-dec').value=o.dateDecaissement;
+  document.getElementById('op-date-fact').value=(o.dateFacture&&o.dateFacture!=='N/A')?o.dateFacture:'';
+  document.getElementById('op-numfact').value=(o.numFacture&&o.numFacture!=='N/A')?o.numFacture:'';
+  document.getElementById('op-benef').value=o.beneficiaire;
+  document.getElementById('op-desc').value=o.description;
+  document.getElementById('op-comment').value=o.commentaire||'';
+  document.getElementById('op-submit-btn').textContent=t('op_save_edit');
+  document.getElementById('op-cancel-edit').style.display='';
+  editingPiece={changed:false,data:null,name:o.pieceName,removed:false};
+  document.getElementById('piece-hint').innerHTML=o.aPiece?(t('piece_current',esc(o.pieceName))+'<a href="#" onclick="removeEditingPiece(event)">'+t('remove')+'</a>'):t('f_optional');
+  updateMotifVisibility();
+  if(o.motifSansFacture){ document.getElementById('op-motif').value=o.motifSansFacture; }
+  updateSoldePreview(); window.scrollTo({top:0,behavior:'smooth'});
+}
+function removeEditingPiece(e){ e.preventDefault(); editingPiece.removed=true; document.getElementById('piece-hint').textContent=t('piece_removed'); updateStatusPreview(); }
+
+/* ============================================================
+   PERIODES
+   ============================================================ */
+function ensurePeriod(mois){ if(!mois) return; if(!DB.periods.find(p=>p.mois===mois)){ const p={mois,cloturee:false}; DB.periods.push(p); persist('periods'); cloudSavePeriod(p); } }
+function renderPeriodes(){
+  document.getElementById('set-solde-init').value=DB.settings.soldeInitial||0;
+  document.getElementById('set-responsable').value=DB.settings.responsable||'';
+  const months=uniqueMonths().slice().reverse(); // chronologique
+  const {map,sorted}=computeBalances();
+  const body=document.getElementById('period-body'); const admin=isAdmin();
+  if(!months.length){ body.innerHTML='<tr><td colspan="8"><div class="empty">'+t('per_no')+'</div></td></tr>'; return; }
+  body.innerHTML=months.map(m=>{
+    const monthOps=DB.ops.filter(o=>moisKey(o.dateDecaissement)===m);
+    const tin=monthOps.filter(o=>o.type==='entree').reduce((s,o)=>s+Number(o.montant),0);
+    const tout=monthOps.filter(o=>o.type==='sortie').reduce((s,o)=>s+Number(o.montant),0);
+    const open=balanceBefore(m); const close=open+tin-tout;
+    const per=DB.periods.find(p=>p.mois===m)||{cloturee:false};
+    return '<tr><td style="font-weight:600;">'+moisLabel(m)+'</td>'+
+      '<td class="solde">'+fmtNum(open)+'</td>'+
+      '<td class="amount entry">'+fmtNum(tin)+'</td>'+
+      '<td class="amount exit">'+fmtNum(tout)+'</td>'+
+      '<td class="solde">'+fmtNum(close)+'</td>'+
+      '<td>'+monthOps.length+'</td>'+
+      '<td>'+(per.cloturee?'<span class="badge cloture">'+t('per_closed')+'</span>':'<span class="badge ouvert">'+t('per_open')+'</span>')+'</td>'+
+      '<td>'+(admin?('<button class="btn sm '+(per.cloturee?'secondary':'ghost')+'" onclick="togglePeriod(\''+m+'\')">'+(per.cloturee?t('per_reopen_btn'):t('per_close_btn'))+'</button>'):'<span class="cap">—</span>')+'</td>'+
+    '</tr>';
+  }).join('');
+}
+function togglePeriod(m){ ensurePeriod(m); const per=DB.periods.find(p=>p.mois===m);
+  if(!per.cloturee){ if(!confirm(t('c_close_period',moisLabel(m)))) return; per.cloturee=true; toast(t('t_period_closed',moisLabel(m))); }
+  else { per.cloturee=false; toast(t('t_period_reopened',moisLabel(m)),'warn'); }
+  persist('periods'); cloudSavePeriod(per); renderPeriodes(); }
+function saveInitialSettings(){ DB.settings.soldeInitial=Number(document.getElementById('set-solde-init').value)||0; DB.settings.responsable=document.getElementById('set-responsable').value.trim(); persist('settings'); cloudSaveSettings(); refreshAll(); toast(t('t_settings_saved')); }
+function saveFuelPrice(){ DB.settings.fuelPrice=Number(document.getElementById('set-fuel-price').value)||FUEL_PRICE_FCFA; persist('settings'); cloudSaveSettings(); refreshAll(); toast(t('t_settings_saved')); }
+
+/* ============================================================
+   PARAMETRES — catégories & utilisateurs
+   ============================================================ */
+function renderSettings(){ renderCatList(); renderUserList();
+  const fp=document.getElementById('set-fuel-price'); if(fp) fp.value=getFuelPrice();
+  const fc=document.getElementById('card-fuel'); if(fc) fc.style.display=isAdmin()?'':'none';
+  const pv=document.getElementById('logo-preview'); if(pv) pv.src=getLogo();
+  const lc=document.getElementById('card-logo'); if(lc) lc.style.display=isAdmin()?'':'none';
+  const note=document.getElementById('data-note');
+  if(note){ note.removeAttribute('data-i18n'); note.className='alert-box '+(CLOUD?'ok':'info'); note.innerHTML=CLOUD?t('set_data_note_cloud'):t('set_data_note'); }
+}
+async function onLogoChange(e){
+  const file=e.target.files[0]; if(!file){ return; }
+  try{
+    let dataUrl;
+    if(file.type==='image/svg+xml'){ dataUrl=await fileToDataURL(file); }
+    else {
+      const src=await fileToDataURL(file);
+      dataUrl=await new Promise((res)=>{ const img=new Image(); img.onload=()=>{ const maxW=600; let w=img.naturalWidth,h=img.naturalHeight; if(w>maxW){ h=Math.round(h*maxW/w); w=maxW; } const cv=document.createElement('canvas'); cv.width=w; cv.height=h; cv.getContext('2d').drawImage(img,0,0,w,h); res(cv.toDataURL('image/png')); }; img.onerror=()=>res(src); img.src=src; });
+    }
+    DB.settings.logo=dataUrl; persist('settings'); cloudSaveSettings(); applyLogo();
+    const pv=document.getElementById('logo-preview'); if(pv) pv.src=getLogo();
+    toast(t('t_logo_saved'));
+  }catch(err){ console.error(err); toast(t('t_logo_err'),'err'); }
+  e.target.value='';
+}
+function resetLogo(){ if(!confirm(t('c_logo_reset'))) return; DB.settings.logo=null; persist('settings'); cloudSaveSettings(); applyLogo(); const pv=document.getElementById('logo-preview'); if(pv) pv.src=getLogo(); toast(t('t_logo_reset')); }
+function renderCatList(){
+  const el=document.getElementById('cat-list'); const admin=isAdmin();
+  el.innerHTML=DB.cats.map(c=>{
+    const used=DB.ops.filter(o=>o.categorieNom===c.nom).length;
+    return '<div class="list-row"><div><b style="'+(c.actif?'':'opacity:.5;text-decoration:line-through;')+'">'+esc(c.nom)+'</b> <span class="cap">('+t('cat_used',used)+')</span>'+(isEntryCat(c.nom)?' <span class="badge entry" style="font-size:9px;">'+t('cat_entry_tag')+'</span>':'')+'</div>'+
+      (admin?'<div style="display:flex;gap:4px;"><button class="link-btn" onclick="renameCat(\''+c.id+'\')">✏️</button><button class="link-btn" onclick="toggleCat(\''+c.id+'\')">'+(c.actif?t('cat_deactivate'):t('cat_activate'))+'</button></div>':'')+
+    '</div>';
+  }).join('');
+}
+function addCategory(){ const n=document.getElementById('new-cat-name').value.trim(); if(!n) return; if(DB.cats.find(c=>c.nom.toLowerCase()===n.toLowerCase())){ toast(t('t_cat_exists'),'warn'); return; } const c={id:uid(),nom:n,actif:true}; DB.cats.push(c); persist('cats'); cloudSaveCat(c); document.getElementById('new-cat-name').value=''; renderCatList(); refreshAll(); toast(t('t_cat_added')); }
+function toggleCat(id){ const c=DB.cats.find(x=>x.id===id); c.actif=!c.actif; persist('cats'); cloudSaveCat(c); renderCatList(); refreshAll(); }
+function renameCat(id){ const c=DB.cats.find(x=>x.id===id); const n=prompt(t('t_rename_prompt'),c.nom); if(!n||!n.trim()) return; const old=c.nom; c.nom=n.trim(); const affected=DB.ops.filter(o=>o.categorieNom===old); affected.forEach(o=>{ o.categorieNom=c.nom; }); persist('cats'); persist('ops'); cloudSaveCat(c); if(CLOUD) affected.forEach(cloudSaveOp); renderCatList(); refreshAll(); toast(t('t_cat_renamed')); }
+function renderUserList(){
+  const el=document.getElementById('user-list');
+  el.innerHTML=DB.users.map(u=>'<div class="list-row"><div><b>'+esc(u.nom)+'</b> <span class="cap">@'+esc(u.login)+'</span> <span class="badge '+(u.role==='caissier'?'cloture':'entry')+'" style="font-size:9px;">'+(u.role==='admin'?t('role_admin'):t('role_caissier'))+'</span></div>'+
+    (CLOUD?'':'<div style="display:flex;gap:4px;"><button class="link-btn" onclick="openUserModal(\''+u.id+'\')">✏️</button>'+(DB.users.length>1?'<button class="link-btn del" onclick="deleteUser(\''+u.id+'\')">🗑</button>':'')+'</div>')+'</div>').join('');
+  if(CLOUD) el.innerHTML += '<div class="cap" style="margin-top:8px;">'+t('cloud_users_note')+'</div>';
+}
+function openUserModal(id){
+  document.getElementById('muser-id').value=id||'';
+  document.getElementById('muser-title').textContent=id?t('muser_edit'):t('muser_new');
+  if(id){ const u=DB.users.find(x=>x.id===id); document.getElementById('muser-nom').value=u.nom; document.getElementById('muser-login').value=u.login; document.getElementById('muser-pass').value=u.pass; document.getElementById('muser-role').value=u.role; }
+  else { ['muser-nom','muser-login','muser-pass'].forEach(i=>document.getElementById(i).value=''); document.getElementById('muser-role').value='caissier'; }
+  openModal('modal-user');
+}
+function saveUser(){
+  const id=document.getElementById('muser-id').value; const nom=document.getElementById('muser-nom').value.trim();
+  const login=document.getElementById('muser-login').value.trim(); const pass=document.getElementById('muser-pass').value; const role=document.getElementById('muser-role').value;
+  if(!nom||!login||!pass){ toast(t('t_all_required'),'err'); return; }
+  if(DB.users.find(u=>u.login.toLowerCase()===login.toLowerCase() && u.id!==id)){ toast(t('t_login_taken'),'err'); return; }
+  if(id){ const u=DB.users.find(x=>x.id===id); Object.assign(u,{nom,login,pass,role}); }
+  else DB.users.push({id:uid(),nom,login,pass,role});
+  persist('users'); closeModal('modal-user'); renderUserList(); toast(t('t_user_saved'));
+}
+function deleteUser(id){ if(DB.session.userId===id){ toast(t('t_no_self_delete'),'err'); return; } if(!confirm(t('t_user_del_confirm'))) return; DB.users=DB.users.filter(u=>u.id!==id); persist('users'); renderUserList(); }
+
+/* ============================================================
+   RAPPORTS + résumé
+   ============================================================ */
+function renderRapports(){ renderReportSummary(); document.getElementById('rap-mois').onchange=renderReportSummary; renderBilletage(); }
+
+/* ============================================================
+   BILLETAGE (comptage de caisse)
+   ============================================================ */
+const BILLETS_DENOM=[10000,5000,2000,1000,500];
+const PIECES_DENOM=[500,250,200,100,50,25,10,5,1];
+function billetageTableHTML(denoms,prefix){
+  const rows=denoms.map(d=>'<tr><td>'+fmtNum(d)+'</td><td><input type="text" inputmode="numeric" id="'+prefix+'-'+d+'" oninput="onBilCountInput(this);computeBilletage()" placeholder="0"></td><td id="'+prefix+'-t-'+d+'">0</td></tr>').join('');
+  return '<thead><tr><th>'+t('bil_denom')+'</th><th style="text-align:center;">'+t('bil_nbre')+'</th><th>'+t('bil_total')+'</th></tr></thead><tbody>'+rows+'</tbody>'+
+    '<tfoot><tr><td colspan="2">'+t('bil_subtotal')+'</td><td id="'+prefix+'-total">0</td></tr></tfoot>';
+}
+function renderBilletage(){
+  const bb=document.getElementById('bil-billets'), bp=document.getElementById('bil-pieces'); if(!bb||!bp) return;
+  // ne pas réécrire si déjà rempli (préserver la saisie en cours)
+  if(!bb.querySelector('input')){ bb.innerHTML=billetageTableHTML(BILLETS_DENOM,'bil-b'); bp.innerHTML=billetageTableHTML(PIECES_DENOM,'bil-p'); }
+  if(!document.getElementById('bil-mois').value) document.getElementById('bil-mois').value=todayISO().slice(0,7);
+  if(!document.getElementById('bil-date').value) document.getElementById('bil-date').value=todayISO();
+  computeBilletage();
+}
+function onBilCountInput(el){ el.value=String(el.value).replace(/\D/g,''); }
+function onBilExtraInput(el){ el.value=groupDigits(el.value); }
+function bilCount(prefix,d){ const el=document.getElementById(prefix+'-'+d); return el?(parseInt(String(el.value).replace(/\D/g,''))||0):0; }
+function bilSum(denoms,prefix){ let sum=0; denoms.forEach(d=>{ const n=bilCount(prefix,d); const line=n*d; sum+=line; const tc=document.getElementById(prefix+'-t-'+d); if(tc) tc.textContent=fmtNum(line); }); return sum; }
+function computeBilletage(){
+  const tb=bilSum(BILLETS_DENOM,'bil-b'); const el1=document.getElementById('bil-b-total'); if(el1) el1.textContent=fmtNum(tb);
+  const tp=bilSum(PIECES_DENOM,'bil-p'); const el2=document.getElementById('bil-p-total'); if(el2) el2.textContent=fmtNum(tp);
+  const especes=tb+tp;
+  document.getElementById('bil-especes').value=fmtNum(especes)+' FCFA';
+  const devises=parseAmount(document.getElementById('bil-devises').value);
+  const autres=parseAmount(document.getElementById('bil-autres').value);
+  const encaisse=especes+devises+autres;
+  document.getElementById('bil-encaisse').textContent=fmtFCFA(encaisse);
+  const solde=Math.round(computeBalances().final);
+  document.getElementById('bil-solde').value=fmtNum(solde)+' FCFA';
+  const ecart=encaisse-solde;
+  const lbl=document.getElementById('bil-ecart-label');
+  if(ecart===0){ lbl.innerHTML='<span style="color:var(--entry);font-weight:700;">✓ '+t('bil_ecart_ok')+'</span>'; }
+  else { lbl.innerHTML='<span style="color:var(--danger);font-weight:700;">⚠ '+t('bil_ecart',fmtFCFA(ecart))+'</span>'; }
+  return {tb,tp,especes,devises,autres,encaisse,solde,ecart};
+}
+function resetBilletage(){
+  BILLETS_DENOM.forEach(d=>{ const e=document.getElementById('bil-b-'+d); if(e) e.value=''; });
+  PIECES_DENOM.forEach(d=>{ const e=document.getElementById('bil-p-'+d); if(e) e.value=''; });
+  document.getElementById('bil-devises').value=''; document.getElementById('bil-autres').value='';
+  computeBilletage();
+}
+function billetageData(){
+  const r=computeBilletage();
+  return {
+    mois:document.getElementById('bil-mois').value, date:document.getElementById('bil-date').value,
+    billets:BILLETS_DENOM.map(d=>({denom:d,nbre:bilCount('bil-b',d),total:bilCount('bil-b',d)*d})),
+    pieces:PIECES_DENOM.map(d=>({denom:d,nbre:bilCount('bil-p',d),total:bilCount('bil-p',d)*d})),
+    totBillets:r.tb, totPieces:r.tp, especes:r.especes, devises:r.devises, autres:r.autres, encaisse:r.encaisse, solde:r.solde, ecart:r.ecart
+  };
+}
+async function exportBilletage(){
+  if(typeof ExcelJS==='undefined'){ toast(t('t_excel_loading'),'warn'); return; }
+  const b=billetageData();
+  const wb=new ExcelJS.Workbook(); wb.creator='Novarea Textiles Benin';
+  const ws=wb.addWorksheet('Billetage',{pageSetup:{orientation:'portrait',fitToPage:true}});
+  ws.columns=[{width:16},{width:16},{width:16},{width:3},{width:16},{width:16},{width:16}];
+  const GREEN='FF1F6B2B', LIGHT='FFEAF5EC';
+  try{ const lg=getLogo(); if(lg && !/^data:image\/svg/i.test(lg)){ const id=wb.addImage({base64:lg,extension:'png'}); ws.addImage(id,{tl:{col:0.1,row:0.1},ext:{width:150,height:29}}); } }catch(e){}
+  ws.mergeCells('A1:G2'); const tt=ws.getCell('A1'); tt.value=t('bil_x_title'); tt.font={bold:true,size:14,color:{argb:GREEN}}; tt.alignment={horizontal:'center',vertical:'middle'};
+  ws.getCell('A4').value=t('bil_mois')+' :'; ws.getCell('A4').font={bold:true}; ws.getCell('B4').value=b.mois?moisLabel(b.mois):'';
+  ws.getCell('A5').value=t('bil_date')+' :'; ws.getCell('A5').font={bold:true}; ws.getCell('B5').value=b.date?fmtDate(b.date):'';
+  // en-têtes
+  const hr=7; const heads=[[1,t('bil_nbre')],[2,t('bil_billets')+' F CFA'],[3,t('bil_total')],[5,t('bil_nbre')],[6,t('bil_pieces')+' F CFA'],[7,t('bil_total')]];
+  heads.forEach(([c,v])=>{ const cell=ws.getRow(hr).getCell(c); cell.value=v; cell.font={bold:true,size:9,color:{argb:'FFFFFFFF'}}; cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:GREEN}}; cell.alignment={horizontal:'center',wrapText:true}; });
+  const maxRows=Math.max(b.billets.length,b.pieces.length);
+  for(let i=0;i<maxRows;i++){ const row=ws.getRow(hr+1+i);
+    if(b.billets[i]){ row.getCell(1).value=b.billets[i].nbre||null; row.getCell(2).value=b.billets[i].denom; row.getCell(3).value=b.billets[i].total; }
+    if(b.pieces[i]){ row.getCell(5).value=b.pieces[i].nbre||null; row.getCell(6).value=b.pieces[i].denom; row.getCell(7).value=b.pieces[i].total; }
+    [1,2,3,5,6,7].forEach(ci=>{ const c=row.getCell(ci); c.numFmt='# ##0'; c.alignment={horizontal:'right'}; if(i%2===0) c.fill={type:'pattern',pattern:'solid',fgColor:{argb:LIGHT}}; });
+  }
+  const tr=hr+1+maxRows;
+  ws.getCell('A'+tr).value=t('bil_x_totbillets'); ws.getCell('A'+tr).font={bold:true,size:9}; ws.getCell('C'+tr).value=b.totBillets; ws.getCell('C'+tr).numFmt='# ##0'; ws.getCell('C'+tr).font={bold:true,color:{argb:GREEN}};
+  ws.getCell('E'+tr).value=t('bil_x_totpieces'); ws.getCell('E'+tr).font={bold:true,size:9}; ws.getCell('G'+tr).value=b.totPieces; ws.getCell('G'+tr).numFmt='# ##0'; ws.getCell('G'+tr).font={bold:true,color:{argb:GREEN}};
+  const lines=[[t('bil_total_especes'),b.especes],[t('bil_devises'),b.devises],[t('bil_autres'),b.autres],[t('bil_total_encaisse'),b.encaisse],[t('bil_solde_theo'),b.solde],[t('bil_ecart_col'),b.ecart]];
+  lines.forEach((ln,i)=>{ const r=tr+2+i; ws.getCell('A'+r).value=ln[0]; ws.getCell('A'+r).font={bold:true,size:10}; ws.mergeCells('A'+r+':E'+r); const vc=ws.getCell('F'+r); ws.mergeCells('F'+r+':G'+r); vc.value=ln[1]; vc.numFmt='# ##0 "FCFA"'; vc.font={bold:true,size:11,color:{argb:GREEN}}; vc.alignment={horizontal:'right'}; });
+  const buf=await wb.xlsx.writeBuffer();
+  downloadBlob(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'Billetage_NTB_'+(b.date||todayISO())+'.xlsx');
+  toast(t('t_bil_exported'));
+}
+function printBilletage(){
+  const b=billetageData(); const w=window.open('','_blank'); if(!w) return;
+  const rowsHtml=(arr)=>arr.map(x=>'<tr><td style="text-align:right">'+(x.nbre||'')+'</td><td style="text-align:right">'+fmtNum(x.denom)+'</td><td style="text-align:right">'+fmtNum(x.total)+'</td></tr>').join('');
+  w.document.write('<html><head><title>Billetage</title><style>body{font-family:Arial;padding:24px;color:#222}h2{color:#1f6b2b;text-align:center}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:5px 8px;font-size:12px}th{background:#eaf5ec;color:#1f6b2b}.tot{font-weight:bold}.wrap{display:flex;gap:20px}.wrap>div{flex:1}</style></head><body>'+
+    '<img src="'+getLogo()+'" style="height:40px"><h2>'+t('bil_x_title')+'</h2>'+
+    '<p><b>'+t('bil_mois')+' :</b> '+(b.mois?moisLabel(b.mois):'—')+' &nbsp;&nbsp; <b>'+t('bil_date')+' :</b> '+(b.date?fmtDate(b.date):'—')+'</p>'+
+    '<div class="wrap"><div><h4>💵 '+t('bil_billets')+'</h4><table><tr><th>'+t('bil_nbre')+'</th><th>F CFA</th><th>'+t('bil_total')+'</th></tr>'+rowsHtml(b.billets)+'<tr class="tot"><td colspan="2">'+t('bil_x_totbillets')+'</td><td style="text-align:right">'+fmtNum(b.totBillets)+'</td></tr></table></div>'+
+    '<div><h4>🪙 '+t('bil_pieces')+'</h4><table><tr><th>'+t('bil_nbre')+'</th><th>F CFA</th><th>'+t('bil_total')+'</th></tr>'+rowsHtml(b.pieces)+'<tr class="tot"><td colspan="2">'+t('bil_x_totpieces')+'</td><td style="text-align:right">'+fmtNum(b.totPieces)+'</td></tr></table></div></div>'+
+    '<table style="margin-top:16px">'+
+    '<tr><td>'+t('bil_total_especes')+'</td><td style="text-align:right">'+fmtFCFA(b.especes)+'</td></tr>'+
+    '<tr><td>'+t('bil_devises')+'</td><td style="text-align:right">'+fmtFCFA(b.devises)+'</td></tr>'+
+    '<tr><td>'+t('bil_autres')+'</td><td style="text-align:right">'+fmtFCFA(b.autres)+'</td></tr>'+
+    '<tr class="tot"><td>'+t('bil_total_encaisse')+'</td><td style="text-align:right">'+fmtFCFA(b.encaisse)+'</td></tr>'+
+    '<tr><td>'+t('bil_solde_theo')+'</td><td style="text-align:right">'+fmtFCFA(b.solde)+'</td></tr>'+
+    '<tr class="tot" style="color:'+(b.ecart===0?'#1f8f4e':'#c0392b')+'"><td>'+t('bil_ecart_col')+'</td><td style="text-align:right">'+fmtFCFA(b.ecart)+'</td></tr>'+
+    '</table><div style="margin-top:40px;display:flex;justify-content:space-between;font-size:13px"><div>'+t('visa_caissier')+'<br><br>______</div><div>'+t('visa_resp')+'<br><br>______</div></div>'+
+    '</body></html>');
+  w.document.close(); setTimeout(()=>w.print(),300);
+}
+function reportOps(scope){ const m=val('rap-mois'); if(scope==='all'||!m) return {ops:opsSorted(),mois:''}; return {ops:opsSorted().filter(o=>moisKey(o.dateDecaissement)===m),mois:m}; }
+function renderReportSummary(){
+  const m=val('rap-mois'); const ops= m? opsSorted().filter(o=>moisKey(o.dateDecaissement)===m):opsSorted();
+  const tin=ops.filter(o=>o.type==='entree').reduce((s,o)=>s+Number(o.montant),0);
+  const tout=ops.filter(o=>o.type==='sortie').reduce((s,o)=>s+Number(o.montant),0);
+  const open= m? balanceBefore(m):(Number(DB.settings.soldeInitial)||0);
+  const close=open+tin-tout; const missing=ops.filter(isMissingJust);
+  document.getElementById('rap-summary').innerHTML=
+    '<div class="grid grid-4" style="margin-bottom:8px;">'+
+    '<div class="kpi accent-blue"><div class="lbl">'+t('sum_open')+'</div><div class="num">'+fmtNum(open)+'</div></div>'+
+    '<div class="kpi"><div class="lbl">'+t('sum_in')+'</div><div class="num">'+fmtNum(tin)+'</div></div>'+
+    '<div class="kpi accent-red"><div class="lbl">'+t('sum_out')+'</div><div class="num">'+fmtNum(tout)+'</div></div>'+
+    '<div class="kpi accent-slate"><div class="lbl">'+t('sum_close')+'</div><div class="num">'+fmtNum(close)+'</div></div></div>'+
+    '<p class="cap">'+t('sum_line',(m?moisLabel(m):t('all_ops')),ops.length,esc(DB.settings.responsable||'—'))+
+    (missing.length?t('sum_missing',missing.length,fmtFCFA(missing.reduce((s,o)=>s+Number(o.montant),0))):'')+'</p>';
+}
+
+/* ============================================================
+   EXPORT EXCEL (ExcelJS)
+   ============================================================ */
+async function exportFiltered(from){ // depuis le registre : respecte les filtres
+  const rows=registreFiltered(); if(!rows.length){ toast(t('t_no_export'),'warn'); return; }
+  await buildExcel(rows.slice().sort((a,b)=>a.num-b.num), val('reg-mois'));
+}
+async function exportReport(scope){
+  const {ops,mois}=reportOps(scope);
+  if(!ops.length){ toast(t('t_no_export'),'warn'); return; }
+  await buildExcel(ops, mois);
+}
+async function buildExcel(ops, mois){
+  if(typeof ExcelJS==='undefined'){ toast(t('t_excel_loading'),'warn'); return; }
+  toast(t('t_excel_gen'),'ok',1500);
+  const {map}=computeBalances();
+  const wb=new ExcelJS.Workbook(); wb.creator='Novarea Textiles Benin'; wb.created=new Date();
+  const ws=wb.addWorksheet('Petite Caisse',{views:[{state:'frozen',ySplit:8}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1}});
+  const widths=[6,12,15,18,15,24,30,20,15,15,16,24]; ws.columns=widths.map(w=>({width:w}));
+  const GREEN='FF1F6B2B', LIGHTG='FFEAF5EC', WARN='FFFFE0B2';
+
+  // Logo
+  try{ const lg=getLogo(); if(lg && !/^data:image\/svg/i.test(lg)){ const id=wb.addImage({base64:lg,extension:'png'}); ws.addImage(id,{tl:{col:0.1,row:0.1},ext:{width:150,height:29}}); } }catch(e){}
+  ws.mergeCells('A1:D2');
+  ws.mergeCells('E1:L1'); const tc=ws.getCell('E1'); tc.value=t('x_title'); tc.font={bold:true,size:15,color:{argb:GREEN}}; tc.alignment={horizontal:'right'};
+  ws.mergeCells('E2:L2'); const tc2=ws.getCell('E2'); tc2.value=t('x_sub'); tc2.font={size:10,color:{argb:'FF666666'}}; tc2.alignment={horizontal:'right'};
+
+  const tin=ops.filter(o=>o.type==='entree').reduce((s,o)=>s+Number(o.montant),0);
+  const tout=ops.filter(o=>o.type==='sortie').reduce((s,o)=>s+Number(o.montant),0);
+  const open= mois? balanceBefore(mois):(Number(DB.settings.soldeInitial)||0);
+  const close=open+tin-tout;
+  const info=[
+    [t('x_period'), mois?moisLabel(mois):t('all_ops'), t('x_open'), open],
+    [t('x_resp'), DB.settings.responsable||'—', t('x_totin'), tin],
+    [t('x_expdate'), fmtDate(todayISO()), t('x_totout'), tout],
+    [t('x_nbops'), ops.length, t('x_close'), close]
+  ];
+  info.forEach((r,i)=>{ const row=4+i;
+    ws.getCell('A'+row).value=r[0]; ws.getCell('A'+row).font={bold:true,size:10,color:{argb:'FF444444'}};
+    ws.mergeCells('B'+row+':D'+row); ws.getCell('B'+row).value=r[1]; ws.getCell('B'+row).font={size:10};
+    ws.getCell('I'+row).value=r[2]; ws.getCell('I'+row).font={bold:true,size:10,color:{argb:'FF444444'}}; ws.getCell('I'+row).alignment={horizontal:'right'};
+    ws.mergeCells('J'+row+':L'+row); const vc=ws.getCell('J'+row); vc.value=r[3]; vc.font={bold:true,size:10,color:{argb:GREEN}}; vc.alignment={horizontal:'right'};
+    if(typeof r[3]==='number') vc.numFmt='# ##0 "FCFA"';
+  });
+
+  // En-têtes tableau (ligne 8)
+  const headers=[t('x_h_num'),t('x_h_mois'),t('x_h_datefact'),t('x_h_datedec'),t('x_h_numfact'),t('x_h_benef'),t('x_h_desc'),t('x_h_cat'),t('x_h_in'),t('x_h_out'),t('x_h_solde'),t('x_h_statut')];
+  const hr=ws.getRow(8); headers.forEach((h,i)=>{ const c=hr.getCell(i+1); c.value=h; c.font={bold:true,size:10,color:{argb:'FFFFFFFF'}}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:GREEN}}; c.alignment={horizontal:'center',vertical:'middle',wrapText:true}; c.border={bottom:{style:'thin',color:{argb:GREEN}}}; }); hr.height=28;
+
+  // Lignes
+  let r=9;
+  ops.forEach(o=>{
+    const miss=isMissingJust(o); const st=computeStatut(o);
+    const row=ws.getRow(r);
+    row.getCell(1).value=o.num;
+    row.getCell(2).value=moisLabel(moisKey(o.dateDecaissement));
+    row.getCell(3).value=(o.dateFacture&&o.dateFacture!=='N/A')?fmtDate(o.dateFacture):'N/A';
+    row.getCell(4).value=fmtDate(o.dateDecaissement);
+    row.getCell(5).value=(o.numFacture&&o.numFacture!=='N/A')?o.numFacture:'N/A';
+    row.getCell(6).value=o.beneficiaire;
+    row.getCell(7).value=o.description;
+    row.getCell(8).value=o.categorieNom;
+    row.getCell(9).value=o.type==='entree'?Number(o.montant):null;
+    row.getCell(10).value=o.type==='sortie'?Number(o.montant):null;
+    row.getCell(11).value=map[o.id];
+    row.getCell(12).value=statutFull(st);
+    [9,10,11].forEach(ci=>row.getCell(ci).numFmt='# ##0');
+    row.eachCell({includeEmpty:true},(c,ci)=>{ c.font={size:9.5}; c.border={bottom:{style:'hair',color:{argb:'FFDDDDDD'}}}; if(ci>=9&&ci<=11)c.alignment={horizontal:'right'}; });
+    if(miss){ row.eachCell({includeEmpty:true},c=>{ c.fill={type:'pattern',pattern:'solid',fgColor:{argb:WARN}}; }); }
+    else if(r%2===0){ row.eachCell({includeEmpty:true},c=>{ c.fill={type:'pattern',pattern:'solid',fgColor:{argb:LIGHTG}}; }); }
+    r++;
+  });
+  // Totaux
+  const tr=ws.getRow(r+1); tr.getCell(8).value=t('x_totaux'); tr.getCell(8).font={bold:true};
+  tr.getCell(9).value=tin; tr.getCell(10).value=tout; tr.getCell(11).value=close;
+  [9,10,11].forEach(ci=>{ tr.getCell(ci).numFmt='# ##0'; tr.getCell(ci).font={bold:true,color:{argb:GREEN}}; tr.getCell(ci).alignment={horizontal:'right'}; });
+  ws.autoFilter='A8:L8';
+
+  const buf=await wb.xlsx.writeBuffer();
+  const fname='Petite_Caisse_NTB_'+(mois?mois:'Complet')+'_'+todayISO()+'.xlsx';
+  downloadBlob(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),fname);
+  toast(t('t_excel_exported',fname));
+}
+function downloadBlob(blob,name){ const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); }
+
+/* ============================================================
+   IMPORT EXCEL
+   ============================================================ */
+let importPreview=[]; let importOpening=null;
+async function handleImportFile(e){
+  const file=e.target.files[0]; if(!file) return;
+  if(typeof ExcelJS==='undefined'){ toast(t('t_excel_loading'),'warn'); e.target.value=''; return; }
+  try{
+    const wb=new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
+    const ws=wb.worksheets.find(w=>w.state!=='hidden')||wb.worksheets[0];
+    // trouver la ligne d'en-tête (contient "N°" et "Bénéficiaire")
+    let headerRow=-1, colMap={};
+    ws.eachRow((row,rn)=>{ if(headerRow>0) return; const vals=row.values.map(v=>String(v==null?'':(v.text||v)).toLowerCase().trim());
+      if(vals.some(v=>v.includes('bénéficiaire')||v.includes('beneficiaire')) && vals.some(v=>v==='n°'||v==='no'||v.includes('mois'))){ headerRow=rn;
+        row.eachCell((c,ci)=>{ const v=String(c.text||c.value||'').toLowerCase().trim();
+          if(v==='n°'||v==='no'||v==='n') colMap.num=ci;
+          else if(v.includes('mois')) colMap.mois=ci;
+          else if(v.includes('émission')||v.includes('emission')) colMap.dateFacture=ci;
+          else if(v.includes('décaiss')||v.includes('decaiss')||v.includes('réception')||v.includes('reception')) colMap.dateDec=ci;
+          else if(v.includes('facture')) colMap.numFacture=ci;
+          else if(v.includes('bénéficiaire')||v.includes('beneficiaire')) colMap.benef=ci;
+          else if(v.includes('description')) colMap.desc=ci;
+          else if(v.includes('catégorie')||v.includes('categorie')) colMap.cat=ci;
+          else if(v==='entrée'||v==='entree') colMap.entree=ci;
+          else if(v==='sortie') colMap.sortie=ci;
+          else if(v==='solde') colMap.solde=ci;
+        });
+      }
+    });
+    if(headerRow<0){ toast(t('t_headers_err'),'err'); e.target.value=''; return; }
+    const cellVal=(row,ci)=>{ if(!ci) return ''; const c=row.getCell(ci); if(c&&c.value&&c.value.result!=null) return c.value.result; return c?c.value:''; };
+    importPreview=[];
+    const existingKeys=new Set(DB.ops.map(o=>o.num+'|'+o.beneficiaire+'|'+o.montant+'|'+o.dateDecaissement));
+    ws.eachRow((row,rn)=>{
+      if(rn<=headerRow) return;
+      const benefRaw=String(cellVal(row,colMap.benef)||'').trim();
+      const entree=Number(cellVal(row,colMap.entree))||0;
+      const sortie=Number(cellVal(row,colMap.sortie))||0;
+      const dateDec=excelSerialToISO(cellVal(row,colMap.dateDec));
+      const dateFact=excelSerialToISO(cellVal(row,colMap.dateFacture));
+      if(!entree && !sortie) return;              // ligne sans montant
+      if(!benefRaw && !dateDec) return;           // ligne de total/sous-total (ni bénéficiaire ni date) -> ignorée
+      const type= entree>0?'entree':'sortie';
+      const montant= entree>0?entree:sortie;
+      let numFact=String(cellVal(row,colMap.numFacture)||'').trim(); if(/^n\/?a$/i.test(numFact)) numFact='';
+      let catNom=String(cellVal(row,colMap.cat)||'').trim();
+      // Bénéficiaire optionnel : entrées / réapprovisionnements / soldes d'ouverture n'en ont pas toujours
+      const benef = benefRaw || (type==='entree' ? t('imp_opening') : t('imp_unspecified'));
+      if(!catNom) catNom = type==='entree' ? 'Réapprovisionnement' : 'Autres';
+      const rec={
+        num: Number(cellVal(row,colMap.num)),
+        mois:String(cellVal(row,colMap.mois)||'').trim(),
+        dateFacture:dateFact, dateDecaissement:dateDec, numFacture:numFact,
+        beneficiaire:benef, description:String(cellVal(row,colMap.desc)||'').trim(),
+        categorieNom:catNom, type, montant,
+        errors:[], dup:false
+      };
+      if(isNaN(rec.num)) rec.num=null;
+      if(!rec.montant||rec.montant<=0) rec.errors.push(t('imp_e_amount'));
+      if(!rec.dateDecaissement) rec.errors.push(t('imp_e_date'));
+      const key=rec.num+'|'+rec.beneficiaire+'|'+rec.montant+'|'+rec.dateDecaissement;
+      if(existingKeys.has(key)) rec.dup=true;
+      importPreview.push(rec);
+    });
+    showImportPreview();
+  }catch(err){ console.error(err); toast(t('t_read_err',err.message),'err'); }
+  e.target.value='';
+}
+function showImportPreview(){
+  const hasData = DB.ops.length>0;
+  const valid=importPreview.filter(r=>!r.errors.length&&!r.dup);
+  const bad=importPreview.filter(r=>r.errors.length);
+  const dups=importPreview.filter(r=>r.dup&&!r.errors.length);
+  const tin=importPreview.filter(r=>!r.errors.length&&r.type==='entree').reduce((s,r)=>s+r.montant,0);
+  const tout=importPreview.filter(r=>!r.errors.length&&r.type==='sortie').reduce((s,r)=>s+r.montant,0);
+  const totNote='<div class="alert-box warn">Σ '+t('imp_totals',fmtFCFA(tin),fmtFCFA(tout),fmtFCFA(tin-tout))+'</div>';
+  document.getElementById('mimport-body').innerHTML=
+    '<div class="alert-box info">'+t('mimport_summary',importPreview.length,valid.length,dups.length,bad.length)+'</div>'+ totNote +
+    '<div class="table-scroll" style="max-height:40vh;"><table class="preview-table"><thead><tr><th>'+t('imp_th_num')+'</th><th>'+t('imp_th_date')+'</th><th>'+t('imp_th_numfact')+'</th><th>'+t('imp_th_benef')+'</th><th>'+t('imp_th_desc')+'</th><th>'+t('imp_th_cat')+'</th><th>'+t('imp_th_in')+'</th><th>'+t('imp_th_out')+'</th><th>'+t('imp_th_state')+'</th></tr></thead><tbody>'+
+    importPreview.map(r=>'<tr class="'+(r.errors.length?'bad':r.dup?'dup':'')+'"><td>'+(r.num??'')+'</td><td>'+fmtDate(r.dateDecaissement)+'</td><td>'+esc(r.numFacture||'N/A')+'</td><td>'+esc(r.beneficiaire)+'</td><td>'+esc(r.description)+'</td><td>'+esc(r.categorieNom)+'</td><td style="text-align:right;">'+(r.type==='entree'?fmtNum(r.montant):'')+'</td><td style="text-align:right;">'+(r.type==='sortie'?fmtNum(r.montant):'')+'</td><td>'+(r.errors.length?'<span class="badge no-piece">'+esc(r.errors.join(', '))+'</span>':r.dup?'<span class="badge no-fact">'+t('mimport_dup')+'</span>':'<span class="badge conforme">'+t('mimport_ok')+'</span>')+'</td></tr>').join('')+
+    '</tbody></table></div>'+
+    '<label class="chip-toggle" style="margin-top:12px;'+(hasData?'':'display:none;')+'"><input type="checkbox" id="import-replace" checked> ⟳ '+t('imp_replace')+'</label>';
+  document.getElementById('mimport-foot').innerHTML=
+    '<label class="cap" style="margin-right:auto;display:flex;align-items:center;gap:6px;"><input type="checkbox" id="import-skip-dup" checked> '+t('mimport_skipdup')+'</label>'+
+    '<button class="btn ghost" onclick="closeModal(\'modal-import\')">'+t('cancel')+'</button>'+
+    '<button class="btn" onclick="confirmImport()" '+(valid.length+dups.length===0?'disabled':'')+'>'+t('mimport_btn',valid.length)+'</button>';
+  openModal('modal-import');
+}
+async function confirmImport(){
+  const skipDup=document.getElementById('import-skip-dup').checked;
+  const replaceEl=document.getElementById('import-replace');
+  const replace = replaceEl ? replaceEl.checked : false;
+  if(replace){ DB.ops=[]; DB.periods=[]; DB.settings.soldeInitial=0; }
+  let toImport=importPreview.filter(r=>!r.errors.length && (skipDup && !replace ? !r.dup : true));
+  if(!toImport.length){ toast(t('t_nothing_import'),'warn'); return; }
+  let base=DB.ops.length?Math.max(...DB.ops.map(o=>o.num)):-1;
+  const now=new Date().toISOString();
+  const added=[], addedCats=[];
+  _suspendCloud=true;   // pas d'écriture cloud unitaire pendant la boucle -> sync groupée à la fin
+  // Trier par N° du fichier pour préserver l'ordre du brouillard (solde progressif correct)
+  toImport.sort((a,b)=>((a.num==null?1e9:a.num)-(b.num==null?1e9:b.num)));
+  toImport.forEach(r=>{
+    const num=(r.num!=null && !DB.ops.find(o=>o.num===r.num))? r.num : (++base);
+    if(num>base) base=num;
+    const cat=r.categorieNom||'Autres';
+    if(!DB.cats.find(c=>c.nom.toLowerCase()===cat.toLowerCase())){ const nc={id:uid(),nom:cat,actif:true}; DB.cats.push(nc); addedCats.push(nc); }
+    const o={id:uid(),num,type:r.type,montant:r.montant,categorieNom:cat,dateDecaissement:r.dateDecaissement,dateFacture:r.dateFacture||'',numFacture:r.numFacture||'',beneficiaire:r.beneficiaire,description:r.description,motifSansFacture: (r.type==='sortie'&&!r.numFacture&&!isEntryCat(cat))?t('import_await'):'',commentaire:'',aPiece:false,pieceName:null,piecePath:null,saisiPar:currentUser().nom+' (import)',createdAt:now};
+    o.statutJustificatif=computeStatut(o);
+    DB.ops.push(o); ensurePeriod(moisKey(r.dateDecaissement)); added.push(o);
+  });
+  _suspendCloud=false;
+  persist('ops'); persist('cats'); persist('periods'); persist('settings');
+  closeModal('modal-import'); refreshAll(); showSection('registre');
+  toast(t('t_imported',toImport.length));
+  if(CLOUD){
+    if(replace){ await cloudReplaceAll(); }
+    else { addedCats.forEach(cloudSaveCat); await cloudInsertOps(added); DB.periods.forEach(cloudSavePeriod); }
+  }
+}
+
+/* ============================================================
+   SAUVEGARDE / RESTAURATION / DEMO
+   ============================================================ */
+function backupJSON(){ const data={users:DB.users,cats:DB.cats,ops:DB.ops,periods:DB.periods,settings:DB.settings,exportedAt:new Date().toISOString()}; downloadBlob(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),'sauvegarde_caisse_ntb_'+todayISO()+'.json'); toast(t('t_backup_dl')); }
+function restoreJSON(e){ const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=async()=>{ try{ const d=JSON.parse(r.result); if(!d.ops){ toast(t('t_invalid_file'),'err'); return; } if(!confirm(t('c_restore'))) return; if(!CLOUD) DB.users=d.users||DB.users; DB.cats=d.cats||[]; DB.ops=d.ops||[]; DB.periods=d.periods||[]; DB.settings=d.settings||DB.settings; persist(); refreshAll(); renderSettings(); toast(t('t_restored')); if(CLOUD) await cloudReplaceAll(); }catch(err){ toast(t('t_json_err'),'err'); } }; r.readAsText(f); e.target.value=''; }
+async function wipeData(){ if(!confirm(t('c_wipe'))) return; DB.ops=[]; DB.periods=[]; persist('ops'); persist('periods'); refreshAll(); renderRegistre(); toast(t('t_wiped'),'warn'); if(CLOUD) await cloudReplaceAll(); }
+
+/* ============================================================
+   MODALS helpers
+   ============================================================ */
+function openModal(id){ document.getElementById(id).classList.add('open'); }
+function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-overlay').forEach(m=>m.addEventListener('click',e=>{ if(e.target===m) m.classList.remove('open'); }));
+
+/* ============================================================
+   SEED (catégories + utilisateurs + démo)
+   ============================================================ */
+function seedBase(){
+  if(!load(LS.users,[]).length){
+    DB.users=[
+      {id:uid(),nom:'Ashraf AMADOU',login:'admin',pass:'admin123',role:'admin'},
+      {id:uid(),nom:'Caissier Usine',login:'caissier',pass:'caisse123',role:'caissier'}
+    ]; save(LS.users,DB.users);
+  }
+  if(!load(LS.cats,[]).length){
+    DB.cats=['Réapprovisionnement','Carburant','Péages','Transport / Taxi','Maintenance / Petites réparations','Fournitures de bureau','Restauration / Rafraîchissements','Communication','Pharmacie / Premiers secours','Imprévus','Autres'].map(n=>({id:uid(),nom:n,actif:true}));
+    save(LS.cats,DB.cats);
+  }
+  if(!load(LS.settings,null)){ DB.settings={soldeInitial:0,responsable:'Ashraf AMADOU',devise:'FCFA'}; save(LS.settings,DB.settings); }
+}
+function loadDemoData(force){
+  if(!force && load(LS.seeded,false)) return;
+  if(force && !confirm(t('c_reload_demo'))) return;
+  const cat=n=>{ const c=DB.cats.find(x=>x.nom.toLowerCase().includes(n.toLowerCase())); return c?c.nom:'Autres'; };
+  const admin=DB.users.find(u=>u.role==='admin'); const by=admin?admin.nom:'Ashraf AMADOU';
+  const D=(d)=>'2026-'+d; // helper
+  const demo=[
+    ['entree', 1000000, cat('Réappro'), D('05-01'), '', '', 'SANJIT CHATERJIT','Réapprovisionnement de caisse'],
+    ['sortie', 50000, cat('Carburant'), D('05-02'), D('05-02'), '12120', 'Driver Bus - Constant','Achat carburant bus usine'],
+    ['sortie', 30000, cat('Carburant'), D('05-02'), D('05-02'), '02526', 'Driver RAV4 - Jules','Carburant véhicule direction'],
+    ['sortie', 5000, cat('Imprévus'), D('05-03'), '', '', 'Ranil','Achat ruban (dépense urgente)'],
+    ['sortie', 12000, cat('Restauration'), D('05-05'), '', '', 'Cantine usine','Rafraîchissements réunion'],
+    ['sortie', 8000, cat('Transport'), D('05-08'), '', '', 'Coursier','Transport documents douane'],
+    ['sortie', 2500, cat('Péages'), D('05-10'), '', '', 'Trajet Cotonou','Péage route'],
+    ['sortie', 45000, cat('Maintenance'), D('06-03'), D('06-02'), 'FAC-0091', 'Atelier Méca','Réparation compresseur'],
+    ['sortie', 15000, cat('Fournitures'), D('06-07'), D('06-07'), 'BL-2210', 'Librairie Plus','Fournitures de bureau'],
+    ['entree', 500000, cat('Réappro'), D('06-10'), '', '', 'Direction Financière','Réapprovisionnement mensuel'],
+    ['sortie', 18000, cat('Pharmacie'), D('06-12'), D('06-12'), 'PH-338', 'Pharmacie Étoile','Trousse premiers secours'],
+    ['sortie', 6000, cat('Communication'), D('06-15'), '', '', 'Agent MTN','Crédit téléphonique usine'],
+    ['sortie', 22000, cat('Carburant'), D('07-02'), D('07-02'), '13045', 'Driver Vitara - Martin','Carburant véhicule'],
+    ['sortie', 3500, cat('Imprévus'), D('07-04'), '', '', 'Vendeur informel','Petit matériel divers'],
+    ['sortie', 40000, cat('Restauration'), D('07-09'), D('07-09'), 'REST-77', 'Traiteur Baobab','Repas équipe (visite client)'],
+    ['entree', 300000, cat('Réappro'), D('07-15'), '', '', 'Direction Financière','Réapprovisionnement caisse'],
+  ];
+  DB.ops=[]; DB.periods=[];
+  const now=new Date().toISOString();
+  demo.forEach((d,i)=>{
+    const [type,montant,catn,dateDec,dateFact,numFact,benef,desc]=d;
+    const o={id:uid(),num:i,type,montant,categorieNom:catn,dateDecaissement:dateDec,dateFacture:dateFact,numFacture:numFact,beneficiaire:benef,description:desc,
+      motifSansFacture:(type==='sortie'&&!numFact&&!isEntryCat(catn))?t('await_receipt'):'',commentaire:'',aPiece:false,pieceName:null,saisiPar:by,createdAt:now};
+    o.statutJustificatif=computeStatut(o); DB.ops.push(o); ensurePeriod(moisKey(dateDec));
+  });
+  save(LS.ops,DB.ops); save(LS.periods,DB.periods); save(LS.seeded,true);
+  if(force){ refreshAll(); showSection('dashboard'); toast(t('t_demo_loaded')); }
+}
+
+/* ============================================================
+   PWA install
+   ============================================================ */
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); deferredPrompt=e; document.getElementById('btn-install').style.display=''; });
+function installApp(){ if(!deferredPrompt) return; deferredPrompt.prompt(); deferredPrompt.userChoice.then(()=>{ deferredPrompt=null; document.getElementById('btn-install').style.display='none'; }); }
+if('serviceWorker' in navigator){ window.addEventListener('load',()=>navigator.serviceWorker.register('service-worker.js').catch(()=>{})); }
+
+/* ============================================================
+   INIT
+   ============================================================ */
+function hideSplash(){ const s=document.getElementById('boot-splash'); if(s){ s.style.opacity='0'; s.style.transition='opacity .2s'; setTimeout(()=>{ s.style.display='none'; },220); } }
+function showLoginScreen(){ document.getElementById('login-screen').style.display='flex'; }
+async function boot(){
+  reloadDB(); seedBase(); reloadDB();
+  initSupabase();
+  applyI18n();
+  if(CLOUD){
+    document.body.classList.add('cloud-mode');
+    document.getElementById('login-user').setAttribute('placeholder','nom@exemple.com');
+    document.getElementById('login-user').setAttribute('type','email');
+    let sess=null; try{ sess=await cloudSession(); }catch(e){ console.error(e); }
+    if(sess){ DB.session=sess; save(LS.session,DB.session); try{ await cloudLoadAll(); }catch(e){ console.error(e); } cloudSubscribe(); enterApp(); }
+    else { showLoginScreen(); }
+    hideSplash();
+    // reconnexion / expiration de session
+    SB.auth.onAuthStateChange((evt)=>{ if(evt==='SIGNED_OUT'){ DB.session=null; localStorage.removeItem(LS.session); document.getElementById('app').style.display='none'; showLoginScreen(); } });
+  } else {
+    loadDemoData(false); reloadDB();
+    if(DB.session){ enterApp(); }
+    else { showLoginScreen(); }
+    hideSplash();
+  }
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot); else boot();
+</script>
+</body>
+</html>
